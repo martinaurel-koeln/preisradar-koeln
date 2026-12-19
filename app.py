@@ -1456,7 +1456,16 @@ def tea_prices(db, requested, packs, start, today):
         options = packs[k]
         cent, dist, c, b, target, source, stamp = options[0]
         size = "1 Liter" if k == "Eistee" else "25 Beutel"
-        reference_card(k, b, c, euro(cent), size, target, dist, source, stamp, start)
+        detail = (
+            euro(cent) + "/l"
+            if k == "Eistee"
+            else f"{cent / 25:.2f} ct/Beutel".replace(".", ",")
+        )
+        if (k, c, b) in TEA_WEIGHTS:
+            detail += " · " + fresh_rate(cent, TEA_WEIGHTS[k, c, b][0]) + "/kg"
+        reference_card(
+            k, b, c, euro(cent), size, target, dist, source, stamp, start, detail
+        )
         with st.expander(f"{k} · {len(options)} Ketten vergleichen"):
             for price, d, chain, brand, ziel, src, day in options:
                 st.write(f"**{chain} · {brand} · ca. {euro(price)}**")
@@ -2225,7 +2234,8 @@ def fresh_line(row):
     kg, d, c, kind, b, g, p, z = row
     label = kind + (" · Eigenmarke " + b if b else "") + " · Richtwert"
     st.html(f"""<div class="pr-card"><div class="pr-row">{shop_badge(c)}<small>{escape(label)}</small></div>
-    <div class="pr-row"><b>{euro(p)} / {g} g</b><span>{fresh_rate(p, g)}/kg</span></div>
+    <div class="pr-row"><b>{g} g</b><strong>{euro(p)}</strong></div>
+    <small>{fresh_rate(p, g)}/kg</small>
     <small>📍 {escape(z[0])}, {escape(z[1])} · {d:.1f} km</small></div>""")
 
 
@@ -2289,6 +2299,14 @@ def category(text):
     if drink:
         return drink
     s = norm(text)
+    if normal(text) in (
+        "bio zitronen",
+        "bio zitrone",
+        "bio zitronennetz",
+        "biozitronen",
+        "biozitrone",
+    ):
+        return "Bio-Zitronen"
     if has(s, "vollmilch schokolade") or has(s, "milka schokolade"):
         return "Schokolade"
     if has(s, "basmati") and has(s, "reis"):
@@ -2337,6 +2355,12 @@ def matches(q, name, k):
         if k == "Käse" and normal(q) in ("kaese", "kaesetheke"):
             return True
         return False
+    if k in PRODUCE and normal(q) in {normal(w) for w in PRODUCTS[k][2]}:
+        return True
+    if k == "Bio-Zitronen" and normal(q) in {
+        normal(w) for w in PRODUCTS["Zitronen"][2]
+    }:
+        return True
     if k in DRINK_ALIASES or drinkkey(q) in DG:
         return drink_match(q, name, k)
     s = norm(q)
@@ -2563,25 +2587,69 @@ def basis(menge):
         return q, unit
 
 
-def referenzen(db, auswahl):
-    refs = {}
-    for k, c, b, u, p, quelle, stand in db.execute(
-        "SELECT * FROM koeln_referenz ORDER BY preis"
-    ):
-        if k not in PRODUCTS or PRODUCTS[k][1] != u:
+def pack_options(db, shops):
+    result = {}
+    for k, c, b, u, p, source, day in db.execute("SELECT * FROM koeln_referenz"):
+        if (
+            k not in SIZES
+            or k in TEA_KINDS
+            or k == "Tee"
+            or k not in PRODUCTS
+            or PRODUCTS[k][1] != u
+        ):
             continue
         if c == "*":
-            if auswahl and k not in refs:
-                refs[k] = (p, c, b, float("inf"), None, quelle, stand)
+            if not shops:
+                continue
+            d, z = math.inf, None
+        elif c in shops and shops[c][0] <= RADIUS:
+            d, z = shops[c]
+        else:
             continue
-        if c not in auswahl:
-            continue
-        dist, ziel = auswahl[c]
-        if dist > RADIUS:
-            continue
-        if k not in refs or refs[k][1] == "*" or (p, dist) < (refs[k][0], refs[k][3]):
-            refs[k] = (p, c, b, dist, ziel, quelle, stand)
-    return refs
+        cents = pack_cents(k, p)
+        qty, _ = basis(SIZES[k][0])
+        if cents > 0:
+            result.setdefault(k, []).append(
+                (cents / 100 / qty, c, b, d, z, source, day)
+            )
+    for k, rows in result.items():
+        rows.sort(key=lambda r: (r[1] == "*", r[0], r[3]))
+        if rows[0][1] != "*":
+            result[k] = [r for r in rows if r[1] != "*"]
+    return result
+
+
+def referenzen(db, auswahl):
+    return {k: v[0] for k, v in pack_options(db, auswahl).items()}
+
+
+def better_ad(a, k, rate):
+    return (
+        a["gruppe"] == k
+        and a["art"] in (WOCHE, AKTION, "Kurzaktion")
+        and a["grund"] is not None
+        and not a.get("tee_beutel")
+        and round(a["grund"], 8) < round(rate, 8)
+    )
+
+
+def tea_cheaper(a, k, choices):
+    if (
+        not choices
+        or a["art"] not in (WOCHE, AKTION, "Kurzaktion")
+        or a["grund"] is None
+    ):
+        return False
+    if k == "Eistee":
+        return a["preis_cent"] < choices[0][0] * basis(a["menge"])[0] - 1e-8
+    if a.get("tee_beutel"):
+        return a["preis_cent"] * 25 < choices[0][0] * basis(a["menge"])[0]
+    known = [
+        price * 10 / TEA_WEIGHTS[k, c, b][0]
+        for price, _, c, b, *_ in choices
+        if (k, c, b) in TEA_WEIGHTS
+    ]
+    return bool(known) and round(a["grund"], 8) < round(min(known), 8)
 
 
 def vergleich(a, refs, packs=None):
@@ -2619,31 +2687,62 @@ def vergleich(a, refs, packs=None):
                     f"Über dem geschätzten Einstiegspreis für {k} · ca. {euro(p * 100)}/{q[1]} (ohne Filialbezug)."
                 )
                 return
-            label = "Reguläre Eigenmarke"
+            label = (
+                "Kategoriepreis" if b == "Kategorievergleich" else "Reguläre Eigenmarke"
+            )
             a["warnung"] = (
-                f"Achtung: {label} laut Richtwert günstiger · {b} {k} bei {c} für ca. {euro(p * 100)}/{q[1]}."
+                f"Achtung: {label} laut Richtwert günstiger · {b} {k} bei {c} für ca. {euro(pack_cents(k, p))} pro {pack_title(k)} ({unit_label(p, q[1])})."
             )
 
 
-def tipp(k, ref, start):
-    p, c, b, dist, ziel, quelle, stand = ref
+def tipp(k, options, start):
+    p, c, b, dist, z, src, day = options[0]
+    size = pack_title(k)
+    price = euro(pack_cents(k, p))
     if c == "*":
-        st.caption(
-            f"{k.replace('-', ' ')} · ca. {euro(p * 100)}/{PRODUCTS[k][1]} · {quelle} ohne Filialbezug · nicht in der Summe"
+        st.html(
+            f'<section class="pr-card"><div class="pr-row"><b>{escape(k)} · {size}</b><strong>ca. {price}</strong></div><small>{unit_label(p, PRODUCTS[k][1])} · Kategorie ohne Filialbezug · nicht in der Summe</small></section>'
         )
         return
-    strasse, plz, lat, lon = ziel
     reference_card(
-        k, b, c, euro(p * 100), f"je {PRODUCTS[k][1]}", ziel, dist, quelle, stand, start
+        k, b, c, price, size, z, dist, src, day, start, unit_label(p, PRODUCTS[k][1])
     )
+    if len(options) > 1:
+        with st.expander(
+            f"{k} · {len(options)} Ketten vergleichen",
+            key="pack_more_" + k,
+            on_change="rerun",
+        ) as more:
+            if more.open:
+                for rate, chain, brand, d, target, source, stamp in options:
+                    value = euro(pack_cents(k, rate))
+                    st.html(f"""<div class="pr-card"><div class="pr-row">{shop_badge(chain)}<small>{escape(brand)}</small></div>
+                    <div class="pr-row"><b>{size}</b><strong>{value}</strong></div>
+                    <small>{unit_label(rate, PRODUCTS[k][1])} · {escape(source or "Richtwert")} {escape(stamp or "")}</small>
+                    <small>📍 {escape(target[0])}, {escape(target[1])} · {str(round(d, 1)).replace(".", ",")} km</small></div>""")
 
 
-def reference_card(k, brand, chain, price, size, target, dist, source, stamp, start):
+def unit_label(rate, unit):
+    from decimal import Decimal, ROUND_HALF_UP
+
+    r = Decimal(str(rate)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return f"{r:.2f} €/{unit}".replace(".", ",")
+
+
+def reference_card(
+    k, brand, chain, price, size, target, dist, source, stamp, start, grund=""
+):
+    badge = (
+        "Kategorie · Richtwert"
+        if brand == "Kategorievergleich"
+        else "🌿 Eigenmarke · Richtwert"
+    )
     with st.container(key="panel_ref_" + k):
         st.html(f"""<section class="pr-card">
-        <div class="pr-row"><span class="pr-type">🌿 Eigenmarke · Richtwert</span>{shop_badge(chain)}</div>
+        <div class="pr-row"><span class="pr-type">{badge}</span>{shop_badge(chain)}</div>
         <div class="pr-row"><div class="pr-product"><b>{escape(k.replace("-", " "))}</b><small>{escape(brand)} · {escape(size)}</small></div>
         <strong><span style="font-size:.87rem;letter-spacing:normal">ca.</span> {price}</strong></div>
+        <small>{escape(grund)}</small>
         <div>📍 {str(round(dist, 1)).replace(".", ",")} km · {escape(target[0])}, {escape(target[1])}</div>
         <small>{escape(source or "Richtwert")} {escape(stamp or "")} · nicht in der Summe</small></section>""")
         tea_routes(start, *target[2:])
@@ -2815,6 +2914,149 @@ for product, chain, brand, unit, price in list(SEED):
         SEED.append((product, "ALDI", "ALDI Eigenmarke", unit, price))
 
 
+# Verkaufseinheiten und bundesweite Modellpreise in Cent je Packung.
+# Reihenfolge: REWE, ALDI Süd, Lidl, Netto, EDEKA, Kaufland, Penny, ALDI Nord.
+OBST_PREISE = """Zitronen|Zitrone,Zitronennetz,Zitronen Netz,Zitronen im Netz,Netzzitronen|500 g|Netz|129 119 119 129 139 119 129 119
+Bio-Zitronen|Bio Zitrone,Biozitronen,Biozitrone,Bio Zitronennetz|500 g|Netz|149 139 139 149 149 139 149 139
+Mandarinen|Mandarine|1 kg|Netz|249 229 229 239 249 229 239 229
+Clementinen|Clementine,Klementinen,Klementine|1 kg|Netz|229 199 199 219 229 199 219 199
+Orangen|Orange,Apfelsine,Apfelsinen,Orangennetz|1,5 kg|Netz|269 249 249 259 279 249 259 249
+Bananen|Banane|1 kg|lose|129 119 129 129 139 119 129 119
+Äpfel|Apfel,Aepfel|1 kg|Beutel|199 189 189 199 219 179 199 189
+Birnen|Birne|1 kg|Beutel|269 249 249 259 269 249 259 249
+Erdbeeren|Erdbeere|500 g|Schale|299 279 279 299 299 279 299 279
+Blaubeeren|Blaubeere,Heidelbeere,Heidelbeeren,Kulturheidelbeeren|500 g|Schale|449 399 399 429 449 399 429 399
+Trauben|Traube,Weintrauben,Weintraube,Tafeltrauben|500 g|Schale|199 179 179 199 199 179 199 179
+Avocado|Avocados,Hass Avocado|1 Stück| |119 99 99 109 129 99 109 99
+Kartoffeln|Kartoffel,Speisekartoffeln,Kartoffelsack|2 kg|Sack|249 219 219 229 249 199 229 219
+Zwiebeln|Zwiebel,Speisezwiebeln,Zwiebelnetz|1 kg|Netz|129 109 109 119 129 99 119 109
+Möhren|Karotten,Karotte,Möhre,Moehren|1 kg|Beutel|119 99 99 109 129 99 109 99
+Gurke|Gurken,Salatgurke,Salatgurken,Schlangengurke|1 Stück| |89 79 79 89 99 69 89 79
+Tomaten|Tomate,Rispentomaten,Rispentomate,Rispen Tomaten|500 g|Schale|159 139 139 149 169 129 149 139
+Paprika|Paprika Mix,Paprikamix,Paprika Tricolor,Spitzpaprika|500 g|Packung|179 159 159 169 199 149 169 159
+Eisbergsalat|Eisberg Salat,Salat,Eissalat|1 Stück| |109 99 99 109 119 89 109 99
+Kopfsalat|Kopf Salat|1 Stück| |119 109 109 119 129 109 119 109
+Brokkoli|Broccoli|500 g|Stück|169 149 149 159 169 149 159 149"""
+
+
+def sales_units():
+    sizes = {
+        line.split("|")[0]: (line.split("|")[3].replace(".", ","), "")
+        for line in DRINKS.splitlines()
+    }
+    for size, names in {
+        "1 Stück": "Brötchen",
+        "10 Stück": "Eier",
+        "100 g": "Schokolade Salami",
+        "125 g": "Mozzarella",
+        "150 g": "Chips Thunfisch",
+        "200 g": "Sahne Frischkäse Kekse Fruchtgummi Erdnüsse Schinken",
+        "250 g": "Butter Salzstangen Lebkuchen Lachs",
+        "255 g": "Kidneybohnen",
+        "285 g": "Mais",
+        "300 g": "Pizza",
+        "400 g": "Dosentomaten Käse Bratwurst",
+        "450 g": "Rahmspinat Fischstäbchen",
+        "500 g": "Nudeln Quark Joghurt Haferflocken Salz Toast Brot Honig Nusscreme Margarine Linsen Hackfleisch Pute Schweineschnitzel Forelle",
+        "600 g": "Hähnchen",
+        "680 g": "Rotkohl",
+        "750 g": "Klöße Müsli Tiefkühlgemüse",
+        "1 kg": "Christstollen Reis Basmatireis Mehl Zucker Pommes Schweinebraten",
+        "2 kg": "Ente",
+        "4 kg": "Gans",
+        "1 l": "Milch Rapsöl Sonnenblumenöl Eis",
+        "750 ml": "Olivenöl",
+        "450 g Glas": "Marmelade",
+        "250 g Steak": "Rinderfilet",
+    }.items():
+        for k in names.split():
+            size_bits = size.split()
+            sizes[k] = (" ".join(size_bits[:2]), " ".join(size_bits[2:]))
+    return sizes
+
+
+SIZES = sales_units()
+PRODUCE = {}
+for line in OBST_PREISE.splitlines():
+    k, aliases, size, kind, values = line.split("|")
+    unit = "Stück" if size == "1 Stück" else "kg"
+    PRODUCTS[k] = (DEPTS[0], unit, {norm(w) for w in [k, *aliases.split(",")]})
+    SIZES[k] = (size, kind.strip())
+    PRODUCE[k] = list(map(int, values.split()))
+GROUPS["obst"] = (
+    "Bananen Äpfel Birnen Zitronen Bio-Zitronen Mandarinen Orangen Clementinen Erdbeeren Blaubeeren Trauben Avocado"
+)
+GROUPS["obst und gemüse"] = " ".join(PRODUCE)
+GROUPS["gemüse"] = " ".join(k for k in PRODUCE if k not in GROUPS["obst"].split())
+
+
+def pack_title(k):
+    size, form = SIZES[k]
+    if not form or form == "lose":
+        return (size + " " + form).strip()
+    return size.replace(" ", "-") + "-" + form
+
+
+def pack_cents(k, rate):
+    from decimal import Decimal, ROUND_HALF_UP
+
+    n, u = basis(SIZES[k][0])
+    if u != PRODUCTS[k][1]:
+        raise ValueError(k)
+    return int(
+        (Decimal(str(rate)) * Decimal(str(n)) * 100).quantize(
+            Decimal(1), rounding=ROUND_HALF_UP
+        )
+    )
+
+
+def expand_references():
+    chains = CHAINS + ["ALDI NORD"]
+    labels = [
+        "ja!",
+        "ALDI Süd",
+        "Lidl",
+        "Netto",
+        "Gut & Günstig",
+        "K-Classic",
+        "Penny",
+        "ALDI Nord",
+    ]
+    old = []
+    rates = {}
+    general = {
+        "Altbier": 1.58,
+        "Weinaperitif": 9.32,
+        "Alkoholfreier-Mix": 3.0,
+        "Kölsch": 1.98,
+    }
+    for k, c, b, u, p in SEED:
+        if c == "*" and k in SIZES and k not in TEA_RANGE and k != "Tee":
+            general[k] = p
+        if k in PRODUCE:
+            old.append((k, c, b, u, p))
+        elif k in SIZES and k not in TEA_RANGE and k != "Tee" and c != "*":
+            rates.setdefault(k, []).append(p)
+    SEED[:] = [r for r in SEED if r[0] not in PRODUCE]
+    for k, prices in PRODUCE.items():
+        qty, u = basis(SIZES[k][0])
+        for c, brand, cents in zip(chains, labels, prices):
+            SEED.append((k, c, brand, u, cents / 100 / qty))
+        SEED.append((k, "ALDI", "ALDI", u, prices[1] / 100 / qty))
+    # Fehlende Ketten bekommen den Median der Modellpreise, keine fremden Filialpreise.
+    known = {(r[0], r[1]) for r in SEED}
+    for k, values in rates.items():
+        for c, brand in zip(chains, labels):
+            if (k, c) not in known:
+                SEED.append((k, c, brand, PRODUCTS[k][1], median(values)))
+    for k, rate in general.items():
+        if k not in rates:
+            # Keine konkrete Handelmarke oder lokale Verfügbarkeit unterstellen.
+            for c in chains:
+                SEED.append((k, c, "Kategorievergleich", PRODUCTS[k][1], rate))
+    return old
+
+
 def setup(db, heute):
     with db:
         db.execute("BEGIN IMMEDIATE")
@@ -2845,6 +3087,17 @@ def setup(db, heute):
         db.execute(
             """CREATE TABLE IF NOT EXISTS koeln_filialen_cache(y REAL,x REAL,stand REAL,daten TEXT,PRIMARY KEY(y,x))"""
         )
+        if not db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='radar_meta'"
+        ).fetchone() or not meta(db, "pack_v1"):
+            # Nur die unveränderten alten Schätzwerte aktualisieren.
+            new = {(k, c): (b, p) for k, c, b, u, p in SEED if k in PRODUCE}
+            for k, c, b, u, p in OLD_PRODUCE:
+                if (k, c) in new:
+                    db.execute(
+                        """UPDATE koeln_referenz SET marke=?,preis=? WHERE produkt=? AND kette=? AND marke=? AND einheit=? AND preis=? AND quelle='Schätzwert' AND stand IS NULL""",
+                        (*new[k, c], k, c, b, u, p),
+                    )
         db.executemany(
             "INSERT OR IGNORE INTO koeln_referenz(produkt,kette,marke,einheit,preis) VALUES(?,?,?,?,?)",
             SEED,
@@ -2852,8 +3105,13 @@ def setup(db, heute):
         db.execute(
             "CREATE TABLE IF NOT EXISTS radar_meta (name TEXT PRIMARY KEY, wert TEXT)"
         )
-        db.execute("""CREATE TABLE IF NOT EXISTS filialen (
-            markt TEXT PRIMARY KEY, strasse TEXT, plz TEXT, lat REAL, lon REAL)""")
+        db.execute(
+            "INSERT OR IGNORE INTO radar_meta(name,wert) VALUES('pack_v1','true')"
+        )
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS filialen (
+            markt TEXT PRIMARY KEY, strasse TEXT, plz TEXT, lat REAL, lon REAL)"""
+        )
         db.executemany("INSERT OR IGNORE INTO filialen VALUES (?,?,?,?,?)", STAMM)
         db.execute(
             """UPDATE filialen SET strasse=?, plz=?, lat=?, lon=?
@@ -2992,6 +3250,9 @@ PREIS = re.compile(
     r"(?<![\d.,])(?:€\s*)?(\d{1,3})[.,]\s*(\d{2})(?!\d|\s*(?:kg|g|l|ml)\b)(?:\s*(?:€|EUR))?",
     re.I,
 )
+
+
+OLD_PRODUCE = expand_references()
 
 
 def spalten(text):
@@ -4022,7 +4283,8 @@ def einkauf(db, heute, start, liste, filterwahl):
         AND (region=? OR filiale IS NOT NULL OR preisfiliale IS NOT NULL)""",
         (heute.isoformat(), city_key(st.session_state.city)),
     )
-    refs = referenzen(db, auswahl)
+    choices = pack_options(db, auswahl)
+    refs = {k: v[0] for k, v in choices.items()}
     packs = tea_packs(db, auswahl)
     fresh = fresh_local(db, auswahl)
     requested = set()
@@ -4086,7 +4348,7 @@ def einkauf(db, heute, start, liste, filterwahl):
             offered = {
                 a["gruppe"]
                 for a, _ in treffer
-                if a["art"] in (WOCHE, AKTION, "Kurzaktion")
+                if tea_cheaper(a, a["gruppe"], packs.get(a["gruppe"]))
             }
             teas.update(tea_groups - offered)
 
@@ -4095,24 +4357,27 @@ def einkauf(db, heute, start, liste, filterwahl):
                 continue
             if k not in refs:
                 continue
-            if not any(
-                a["gruppe"] == k
-                and a["art"] != "Beispiel"
-                and not a["hinweis"].startswith("Preis aus ")
-                and a["grund"] is not None
-                and round(a["grund"], 5) < refs[k][0]
-                for a, _ in treffer
-            ):
-                tipps[k] = refs[k]
+            if not any(better_ad(a, k, refs[k][0]) for a, _ in treffer):
+                tipps[k] = choices[k]
         if not treffer:
-            if wanted or (tea_groups & packs.keys() and drinkkey(wort) in DG):
+            if wanted or tea_groups & packs.keys():
                 continue
             fehlend.append(wort)
             continue
+        # Bei unterschiedlicher Packungsgröße entscheidet der vergleichbare Grundpreis.
+        cheaper = [
+            pair
+            for pair in treffer
+            if pair[0]["gruppe"] in refs
+            and better_ad(pair[0], pair[0]["gruppe"], refs[pair[0]["gruppe"]][0])
+        ]
+        if len(gruppen) != 1 or wanted or tea_groups:
+            cheaper = []
         a, km = min(
-            treffer,
+            cheaper or treffer,
             key=lambda x: (
                 bool(tea_groups) and x[0]["art"] not in (WOCHE, AKTION, "Kurzaktion"),
+                x[0]["grund"] if cheaper else 0,
                 x[0]["preis_cent"],
                 bool(x[0]["hinweis"]),
                 x[1],
@@ -4149,6 +4414,13 @@ def einkauf(db, heute, start, liste, filterwahl):
             args=("back",),
             icon=":material/undo:",
         )
+    if tipps:
+        st.subheader("Eigenmarken und Richtwerte im Umkreis")
+        st.caption(
+            "Typische Packungen ohne Pfand. Modellpreise sind keine bestätigten Filialpreise und zählen nicht zur Summe. Kategorievergleiche zeigen nur das Preisniveau, keine bestätigte Eigenmarke."
+        )
+        for k, options in tipps.items():
+            tipp(k, options, start)
     if len(requested) > 1:
         fresh_cards(requested, fresh, lokal, start)
     records = (
@@ -4161,6 +4433,8 @@ def einkauf(db, heute, start, liste, filterwahl):
             prices = fallback_prices(query, records)
             if prices:
                 hints[query] = prices
+                fehlend.remove(query.casefold())
+            elif targets(query) & tipps.keys():
                 fehlend.remove(query.casefold())
     show_fallbacks(hints)
     drink_info(
@@ -4224,22 +4498,6 @@ def einkauf(db, heute, start, liste, filterwahl):
     if len(requested) == 1:
         fresh_cards(requested, fresh, lokal, start)
     tea_prices(db, teas, packs, start, heute)
-    if tipps:
-        st.subheader(
-            "Eigenmarken und Einstiegspreise im Umkreis"
-            if any(r[2] == "Einstiegspreis" for r in tipps.values())
-            else "Eigenmarken im Umkreis"
-        )
-        st.caption(
-            "Kein günstigeres belegtes Angebot in der Auswahl. Richtwerte pro Einheit, keine bestätigten Filialpreise. Packungsgröße und Verfügbarkeit vor Ort prüfen."
-        )
-        if len(tipps) > 5 and any(k in DRINK_ALIASES for k in tipps):
-            with st.expander(f"{len(tipps)} Vergleichspreise anzeigen"):
-                for k, ref in tipps.items():
-                    tipp(k, ref, start)
-        else:
-            for k, ref in tipps.items():
-                tipp(k, ref, start)
     if fehlend:
         st.info("Kein gültiges Angebot innerhalb von 5 km für " + ", ".join(fehlend))
 
