@@ -1435,8 +1435,10 @@ def tea_prices(db, requested, packs, start, today):
             chain, street, plz, y, x = store
             when = date.fromisoformat(stamp)
             age = "Letzter bekannter Preis · " if (today - when).days > 7 else ""
-            with st.container(border=True):
-                st.write(f"**{title} · {euro(cent)}**")
+            with st.container(key=f"panel_tea_{hash(title)}"):
+                st.html(
+                    f'<div class="pr-card"><div class="pr-row"><span class="pr-type">Lieferpreis</span>{shop_badge(chain)}</div><div class="pr-row"><b class="pr-product">{escape(title)}</b><strong>{euro(cent)}</strong></div></div>'
+                )
                 st.caption(f"{chain} · {street}, {plz} Köln · {dist:.1f} km Luftlinie")
                 st.caption(
                     f"{cent / count:.2f} ct/Beutel".replace(".", ",")
@@ -1454,11 +1456,7 @@ def tea_prices(db, requested, packs, start, today):
         options = packs[k]
         cent, dist, c, b, target, source, stamp = options[0]
         size = "1 Liter" if k == "Eistee" else "25 Beutel"
-        st.success(f"{k.replace('-', ' ')} · {b} bei {c} · ca. {euro(cent)} für {size}")
-        st.caption(
-            f"{target[0]}, {target[1]} · {dist:.1f} km Luftlinie · {source} {stamp or ''}"
-        )
-        tea_routes(start, *target[2:])
+        reference_card(k, b, c, euro(cent), size, target, dist, source, stamp, start)
         with st.expander(f"{k} · {len(options)} Ketten vergleichen"):
             for price, d, chain, brand, ziel, src, day in options:
                 st.write(f"**{chain} · {brand} · ca. {euro(price)}**")
@@ -1476,8 +1474,8 @@ def tea_prices(db, requested, packs, start, today):
 
 def tea_routes(start, lat, lon):
     zielpunkt = dict(lat=lat, lon=lon)
-    st.html(f"""<div class="wege"><a href="{route(start, zielpunkt, "transit")}" target="_blank" rel="noopener noreferrer">Mit Bus &amp; Bahn (ÖPNV)</a>
-    <a href="{route(start, zielpunkt, "walking")}" target="_blank" rel="noopener noreferrer">Zu Fuß / Auto</a></div>""")
+    st.html(f"""<div class="wege"><a href="{route(start, zielpunkt, "transit")}" target="_blank" rel="noopener noreferrer">🚆 Bus &amp; Bahn</a>
+    <a href="{route(start, zielpunkt, "walking")}" target="_blank" rel="noopener noreferrer">📍 Fuß / Auto</a></div>""")
 
 
 BEER = "Bier Kölsch Pils Helles Weizenbier Altbier Alkoholfreies-Bier Radler Malzbier Alkoholfreies-Radler"
@@ -1990,7 +1988,7 @@ def show_fallbacks(hints):
     )
     for query, prices in hints.items():
         generic = all(not b or b in KOELSCH_GENERIC for _, b, _, _ in prices)
-        with st.container(border=True):
+        with st.container(key=f"panel_fallback_{hash(query)}"):
             st.text(query)
             st.caption(
                 "Kategorievergleich · keine bestätigten Markenpreise"
@@ -2377,13 +2375,20 @@ def tipp(k, ref, start):
         )
         return
     strasse, plz, lat, lon = ziel
-    zielpunkt = dict(lat=lat, lon=lon)
-    st.success(f"{k} · {b} bei {c} · ca. {euro(p * 100)}/{PRODUCTS[k][1]}")
-    st.caption(
-        f"{strasse}, {plz} · {dist:.1f} km Luftlinie · {quelle} {stand or ''} · nicht in der Summe"
+    reference_card(
+        k, b, c, euro(p * 100), f"je {PRODUCTS[k][1]}", ziel, dist, quelle, stand, start
     )
-    st.html(f"""<div class="wege"><a href="{route(start, zielpunkt, "transit")}" target="_blank" rel="noopener noreferrer">Mit Bus &amp; Bahn (ÖPNV)</a>
-    <a href="{route(start, zielpunkt, "walking")}" target="_blank" rel="noopener noreferrer">Zu Fuß / Auto</a></div>""")
+
+
+def reference_card(k, brand, chain, price, size, target, dist, source, stamp, start):
+    with st.container(key="panel_ref_" + k):
+        st.html(f"""<section class="pr-card">
+        <div class="pr-row"><span class="pr-type">🌿 Eigenmarke · Richtwert</span>{shop_badge(chain)}</div>
+        <div class="pr-row"><div class="pr-product"><b>{escape(k.replace("-", " "))}</b><small>{escape(brand)} · {escape(size)}</small></div>
+        <strong><span style="font-size:.87rem;letter-spacing:normal">ca.</span> {price}</strong></div>
+        <div>📍 {str(round(dist, 1)).replace(".", ",")} km · {escape(target[0])}, {escape(target[1])}</div>
+        <small>{escape(source or "Richtwert")} {escape(stamp or "")} · nicht in der Summe</small></section>""")
+        tea_routes(start, *target[2:])
 
 
 def umkreis(start):
@@ -2405,7 +2410,10 @@ def umkreis(start):
         session.status = []
     session.city = city
 
-    with st.expander(f"{len(shops)} Filialen im Umkreis · {status}"):
+    with st.expander(
+        f"{len(shops)} Filialen in deiner Nähe", icon=":material/storefront:"
+    ):
+        st.caption(status)
         st.caption(
             "5 km Luftlinie · Fußweg grob geschätzt mit Faktor 1,3. Tatsächliche Route über den Button prüfen. Fehlende Adressen sind in OpenStreetMap nicht vollständig erfasst."
         )
@@ -2421,8 +2429,8 @@ def umkreis(start):
             st.write(label(s))
             st.caption(f"Zu Fuß ca. {1.3 * haversine(start, s[3:]):.1f} km")
             punkt = dict(lat=s[3], lon=s[4])
-            st.html(f"""<div class="wege"><a href="{route(start, punkt, "transit")}" target="_blank" rel="noopener noreferrer">Mit Bus &amp; Bahn (ÖPNV)</a>
-            <a href="{route(start, punkt, "walking")}" target="_blank" rel="noopener noreferrer">Zu Fuß / Auto</a></div>""")
+            st.html(f"""<div class="wege"><a href="{route(start, punkt, "transit")}" target="_blank" rel="noopener noreferrer">🚆 Bus &amp; Bahn</a>
+            <a href="{route(start, punkt, "walking")}" target="_blank" rel="noopener noreferrer">📍 Fuß / Auto</a></div>""")
         else:
             st.info(
                 "Filialsuche läuft …"
@@ -3287,7 +3295,7 @@ def schnell(db, heute):
 
 
 def upload(db, heute):
-    with st.expander("Prospekte & Preissensationen"):
+    with st.expander("Prospekte & Schnelleingabe", icon=":material/receipt_long:"):
         st.button(
             "Aktuelle regionale Wochenprospekte abrufen",
             disabled=not st.session_state.city,
@@ -3476,7 +3484,140 @@ def reset():
             st.session_state[k] = False
 
 
-def karte(a, km, start, key):
+CHIPS = [
+    ("Pfefferminztee", "Pfefferminztee", "spa"),
+    ("Kölsch", "Kölsch", "sports_bar"),
+    ("Coca-Cola", "Coca-Cola", "local_drink"),
+    ("Milch & Butter", "Milch\nButter", "breakfast_dining"),
+    ("Kaffee", "Kaffee", "coffee"),
+    ("Top-Angebote heute", None, "local_fire_department"),
+]
+SHOP_COLORS = {
+    "REWE": ("#c32333", "white"),
+    "Kaufland": ("#c6172c", "white"),
+    "Lidl": ("#174d9b", "white"),
+    "Netto": ("#ffe175", "#9b141a"),
+    "Penny": ("#ae1722", "#fff288"),
+    "EDEKA": ("#ffda4b", "#113f89"),
+    "Norma": ("#ab4015", "white"),
+    "Denns": ("#706021", "white"),
+}
+
+
+def jump_to_prices():
+    st.session_state.scroll_results = uuid4().hex
+
+
+def chip_action(item):
+    s = st.session_state
+    if item == "back":
+        s.scroll_results = "back" + uuid4().hex
+        s.zettel = s.pop("saved_list", s.zettel)
+        s.pop("browse", None)
+        return
+    jump_to_prices()
+    s.setdefault("saved_list", s.zettel)
+    s.browse = item
+    s.zettel = CHIPS[item][1] or s.saved_list
+
+
+def edit_list():
+    s = st.session_state
+    s.pop("browse", None)
+    if "saved_list" not in s:
+        liste_speichern()
+
+
+def use_list():
+    st.session_state.pop("saved_list", None)
+    st.session_state.pop("browse", None)
+    liste_speichern()
+
+
+def quick_start():
+    s = st.session_state
+    st.html('<div class="pr-title">Was möchtest du einkaufen?</div>')
+    with st.container(horizontal=True, key="schnell"):
+        for i, (label, _, icon) in enumerate(CHIPS):
+            key = (
+                "active" if s.get("browse") == i else ("top" if i == 5 else f"chip_{i}")
+            )
+            st.button(
+                label,
+                key=key,
+                icon=f":material/{icon}:",
+                on_click=chip_action,
+                args=(i,),
+            )
+    if "saved_list" in s:
+        with st.container(horizontal=True):
+            st.button(
+                "Zurück zu meiner Liste",
+                icon=":material/undo:",
+                on_click=chip_action,
+                args=("back",),
+            )
+            if s.get("browse") != 5 and s.zettel != s.saved_list:
+                st.button("Als Liste speichern", on_click=use_list)
+
+
+def shop_badge(chain):
+    bg, fg = SHOP_COLORS.get(
+        chain,
+        ("#154980", "white") if chain.startswith("ALDI") else ("#0f5132", "white"),
+    )
+    return f'<span class="pr-shop" style="background:{bg};color:{fg}">{escape(chain)}</span>'
+
+
+def comparison(a, rows):
+    # Separater Kartenvergleich. Die Warenkorbrechnung bleibt unverändert.
+    if a["art"] in ("Bestand", "Beispiel") or not a["menge"] or a["menge"] == "k. A.":
+        return None
+    prices = [
+        b["preis_cent"]
+        for b, _ in rows
+        if b["art"] not in ("Bestand", "Beispiel")
+        and b["markt"] != a["markt"]
+        and b["produkt"].casefold() == a["produkt"].casefold()
+        and b["menge"] == a["menge"]
+    ]
+    if not prices or min(prices) < a["preis_cent"]:
+        return None
+    return max(prices) - a["preis_cent"]
+
+
+def today_cards(local, start):
+    st.subheader("Top-Angebote heute")
+    st.button(
+        "Zurück zu meiner Liste",
+        key="top_return",
+        on_click=chip_action,
+        args=("back",),
+        icon=":material/undo:",
+    )
+    groups = {}
+    for a, d in local:
+        if a["art"] in (WOCHE, AKTION, "Kurzaktion"):
+            groups.setdefault((a["produkt"].casefold(), a["menge"]), []).append((a, d))
+    if not groups:
+        st.info(
+            "Für deine Auswahl sind heute noch keine gültigen Prospektangebote im Umkreis verfügbar. Du kannst die Prospekte unten aktualisieren."
+        )
+        return
+    deals = []
+    for group in groups.values():
+        a, d = min(group, key=lambda pair: (pair[0]["preis_cent"], pair[1]))
+        diff = comparison(a, group)
+        deals.append((a, d, diff))
+    deals.sort(key=lambda deal: (-(deal[2] or 0), deal[0]["art"] == WOCHE, deal[1]))
+    st.caption(
+        "Bis zu zehn aktuelle Prospektangebote. Die größten belegten Preisunterschiede stehen zuerst, danach kurze Aktionen und nahe Märkte."
+    )
+    for a, d, diff in deals[:10]:
+        karte(a, d, start, None, diff)
+
+
+def karte(a, km, start, key, diff=None):
     dist = f"{km:.1f}".replace(".", ",")
     bis = date.fromisoformat(a["gueltig_bis"])
     art = escape(a["art"])
@@ -3488,14 +3629,27 @@ def karte(a, km, start, key):
     if a["quelle"]:
         label = "Preisquelle" if a["preisfiliale"] else "Regionalangebot"
         quelle = f' · <a href="{escape(a["quelle"])}" target="_blank" rel="noopener noreferrer">{label}</a>'
-    with st.container(border=True):
-        fertig = st.session_state.get(key, False)
+    with st.container(border=False, key=f"panel_{a['id']}_{hash(key)}"):
+        fertig = bool(key and st.session_state.get(key, False))
+        if a["art"] in ("Beispiel", "Bestand"):
+            label = f'<span class="pr-tag">{art}</span>'
+        elif diff is not None:
+            label = '<span class="pr-best">★ Bester Preis in deiner Nähe</span>'
+        else:
+            label = '<span class="pr-type">Angebot in deiner Nähe</span>'
+        saving = (
+            f'<div class="pr-save">Du sparst bis zu <em>{euro(diff)}</em> gegenüber dem teuersten Markt für diese Packung.</div>'
+            if diff
+            else ""
+        )
         st.html(f"""
-        <section class="{"fertig" if fertig else "offen"}">
-          <strong>{euro(a["preis_cent"])}</strong><b>{escape(a["produkt"])}</b> · {escape(a["menge"])}
-          <div>{escape(a["markt"])} · {dist} km Luftlinie · bis {bis:%d.%m.%Y}</div>
-          <small>{escape(a["strasse"])}, {escape(a["plz"])}</small>
-          <div>{art} {escape(a["kategorie"] or "")}{quelle}</div>
+        <section class="pr-card {"fertig" if fertig else "offen"}">
+          <div class="pr-row">{label}{shop_badge(a["markt"])}</div>
+          <div class="pr-row"><div class="pr-product"><b>{escape(a["produkt"])}</b><small>{escape(a["menge"])}</small></div>
+          <strong>{euro(a["preis_cent"])}</strong></div>
+          {saving}
+          <div>📍 {dist} km · {escape(a["strasse"])}, {escape(a["plz"])}</div>
+          <small>{art} · bis {bis:%d.%m.%Y} {escape(a["kategorie"] or "")}{quelle}</small>
           <small>{escape(a["hinweis"])}</small>
         </section>""")
         if a.get("tee_beutel"):
@@ -3510,12 +3664,13 @@ def karte(a, km, start, key):
             st.caption("Kein verlässlicher Grundpreis aus der Mengenangabe ableitbar.")
         if a.get("warnung"):
             st.warning(a["warnung"])
-        st.checkbox("Im Einkaufswagen / erledigt", key=key)
+        if key:
+            st.checkbox("Im Einkaufswagen / erledigt", key=key)
         st.html(f"""<div class="wege">
           <a href="{route(start, a, "transit")}" target="_blank" rel="noopener noreferrer">
-            Mit Bus &amp; Bahn (ÖPNV)</a>
+            🚆 Bus &amp; Bahn</a>
           <a href="{route(start, a, "walking")}" target="_blank" rel="noopener noreferrer">
-            Zu Fuß / Auto</a></div>""")
+            📍 Fuß / Auto</a></div>""")
 
 
 def naechste(start, city=None):
@@ -3616,6 +3771,10 @@ def einkauf(db, heute, start, liste, filterwahl):
             vergleich(a, refs, packs)
             lokal.append((a, km))
 
+    if st.session_state.get("browse") == 5:
+        today_cards(lokal, start)
+        return
+    card_savings = {}
     korb, fehlend, summen = [], [], {}
     gesamt = rest = sparen = vergleichbar = 0
     tipps = {}
@@ -3673,6 +3832,7 @@ def einkauf(db, heute, start, liste, filterwahl):
         if len(treffer) > 1:
             details.append((wort, treffer, a))
         key = f"korb_{a['id']}_{wort}"
+        card_savings[key] = comparison(a, treffer)
         korb.append((a, km, key))
         preis, markt = a["preis_cent"], a["markt"]
         gesamt += preis
@@ -3691,6 +3851,14 @@ def einkauf(db, heute, start, liste, filterwahl):
             vergleichbar += 1
 
     st.subheader("Deine Bestpreise")
+    if "saved_list" in st.session_state:
+        st.button(
+            "Zurück zu meiner Liste",
+            key="result_return",
+            on_click=chip_action,
+            args=("back",),
+            icon=":material/undo:",
+        )
     records = (
         reference_rows(db) if any(drink_targets(w) for w in liste.splitlines()) else []
     )
@@ -3708,12 +3876,14 @@ def einkauf(db, heute, start, liste, filterwahl):
         [q for q in liste.splitlines() if not drink_targets(q) <= TEA_RANGE | {"Tee"}],
     )
     if korb:
-        with st.container(border=True):
+        with st.container(key="panel_summary"):
             st.html(
                 f'<div class="summe">Gesamt {euro(gesamt)} · Offen {euro(rest)}</div>'
             )
             if vergleichbar:
-                st.write(f"Ersparnis für {vergleichbar} Artikel · {euro(sparen)}")
+                st.html(
+                    f'<div class="pr-save">Ersparnis für {vergleichbar} Artikel · <em>{euro(sparen)}</em></div>'
+                )
                 st.caption(
                     "Gegenüber dem günstigsten anderen Markt bei gleichem Namen und gleicher Menge."
                 )
@@ -3722,9 +3892,12 @@ def einkauf(db, heute, start, liste, filterwahl):
             for markt, werte in sorted(summen.items()):
                 st.write(f"**{markt}** · {len(werte)} Artikel – {euro(sum(werte))}")
             st.button("Alle Häkchen zurücksetzen", on_click=reset, width="stretch")
-        export(korb, fehlend, gesamt, rest, hints)
         for a, km, key in korb:
-            karte(a, km, start, key)
+            karte(a, km, start, key, card_savings[key])
+        with st.expander(
+            "Einkaufszettel teilen oder speichern", icon=":material/share:"
+        ):
+            export(korb, fehlend, gesamt, rest, hints)
     elif hints:
         export(korb, fehlend, gesamt, rest, hints)
     if details:
@@ -4089,7 +4262,7 @@ def standortwahl(db):
         # Erst vor dem Erzeugen des Widgets ändern, auch nach einem Fragment-Rerun.
         if s.pop("gps_feld_aktualisieren", False):
             s.wohnort = s.get("gps_adresse", "")
-    with st.expander("Standort anpassen – aktuell: " + label):
+    with st.expander(label + " · 5 km", icon=":material/location_on:"):
         st.text_input(
             "Adresse, PLZ oder Stadt",
             key="wohnort",
@@ -4131,44 +4304,144 @@ def standortwahl(db):
 def main(db):
     heute = datetime.now(BERLIN).date()
     setup(db, heute)
-    st.html("""
-    <style>
-    .stMain .block-container {max-width:590px;padding:3rem 1rem}
-    .stMain .stForm,.stMain [data-testid="stVerticalBlockBorderWrapper"] {border-radius:18px}
-    .stMain button[kind],.stMain [data-testid="stFileUploaderDropzone"] button[kind] {
-      background:#004535!important;color:white!important;border:0!important;
-      border-radius:12px;min-height:46px}
-    .stMain button[kind] p,.stMain button[kind] span {color:white!important;font-weight:800!important}
-    .stMain button[kind]:hover,.wege a:hover {text-decoration:underline}
-    .summe {background:#dff6eb;color:#003d30;font-size:19px;font-weight:800;
-      text-align:center;border-radius:12px;padding:15px}
-    .fertig,.offen {overflow-wrap:anywhere;line-height:1.75}
-    .fertig b,.fertig strong {text-decoration:line-through;opacity:.65}
-    .offen strong,.fertig strong {float:right;margin-left:8px;font-size:1.25rem}
-    .stMain mark {background:#ffe486;color:#3e2600;font-weight:800;padding:4px;border-radius:6px}
-    .wege {display:grid;grid-template-columns:1.4fr 1fr;gap:8px}
-    .wege a,.wege a:visited {display:grid;place-items:center;text-align:center;padding:10px;
-      min-height:50px;background:#004535;color:#fff!important;border-radius:12px;
-      font-size:16px;font-weight:800!important;text-decoration:none}
-    .wege a:first-child {background:#102e60}
-    </style>""")
-    branding()
-    st.title("Preisradar")
-    st.caption("Supermarkt-Preisvergleich im 5-km-Umkreis • Deutschlandweit")
-    gps_start()
-    mobile = st.container()
-    start = standortwahl(db)
-    umkreis(start)
-    if st.session_state.city:
-        autostart(db, st.session_state.city)
-    with mobile:
+    st.html("""<style>
+#MainMenu,footer,header,[data-testid="stToolbar"]{visibility:hidden;height:0}
+.stApp{--pine:#0f5132;--ink:#19392e;--line:#e4e9e1;--shadow:0 6px 20px #3b4c3610,0 1px 3px #3b4c3608;background:linear-gradient(150deg,#faf8f5,#f1f5f2) fixed;color:var(--ink);color-scheme:light}
+.stMain .block-container{max-width:680px;padding:1.35rem 1rem 5rem}
+.stMain [data-testid="stVerticalBlock"]{gap:.8rem}
+.stMain :is(h1,h2,h3,label,[data-testid="stWidgetLabel"] p){color:var(--ink)}
+.stMain h3{font-size:1.28rem;letter-spacing:-.03em;padding:.35rem 0}
+.stMain [data-testid="stCaptionContainer"] p,.stMain small{color:#586c61;line-height:1.45}
+.stMain :is(.stForm,[data-testid="stExpander"] details,[data-testid="stVerticalBlockBorderWrapper"],[data-testid="stVerticalBlock"][class*="st-key-panel"],.st-key-searchbox,.st-key-mast,.stAlert){background:white;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+.stMain :is(.st-key-searchbox,[class*="st-key-panel"]){padding:1.15rem}
+.stMain details summary{color:var(--pine);font-weight:650;border-radius:16px;padding:.65rem .85rem}
+.stMain details summary:hover{background:#f0f8ef;color:var(--pine)}
+.stMain :is([data-baseweb="input"],[data-baseweb="base-input"],[data-baseweb="textarea"],[data-baseweb="select"]>div,textarea,input,[data-testid="stFileUploaderDropzone"]){background:#fff;color:var(--ink);-webkit-text-fill-color:var(--ink)}
+.stMain :is([data-baseweb="input"],[data-baseweb="textarea"],[data-baseweb="select"]>div,[data-testid="stFileUploaderDropzone"]){border-radius:16px;border:1px solid #d6e1d7;box-shadow:0 2px 6px #32492209;min-height:44px}
+.stMain :is([data-baseweb="input"],[data-baseweb="textarea"],[data-baseweb="select"]>div):focus-within{border-color:#16a34a;box-shadow:0 0 0 3px #16a34a22}
+.stMain textarea{font-size:1rem;line-height:1.45;padding:.7rem 1rem}
+.stMain button[kind],.wege a{background:#edf6ed;color:var(--pine);border:1px solid #daeadb;font-weight:650;border-radius:14px;min-height:44px;transition:transform .18s,box-shadow .18s,background .18s}
+.stMain button[kind] p{font-weight:650;color:inherit}
+.stMain button[kind]:hover,.wege a:hover{color:#134e35;background:#dcf4e3;transform:translateY(-1px)}
+.stMain button[kind*="primary" i],.stMain .st-key-discover button{background:linear-gradient(112deg,#0f5132,#0e8146);border:0;color:white;box-shadow:0 5px 13px #0f513228;min-height:50px}
+.stMain .st-key-discover button:hover{background:linear-gradient(112deg,#0f603c,#10894d);box-shadow:0 6px 16px #0f51323a;transform:translateY(-2px)}
+.stMain :is(button,a,summary):focus-visible{outline:3px solid #df9010;outline-offset:3px}
+.stMain .st-key-mast.st-key-mast{background:linear-gradient(112deg,#eff6e7 1%,#e0f1df 67%,#f9efcc);padding:1.4rem;position:relative;overflow:hidden;border:1px solid #dce9d6;border-radius:24px;gap:.65rem}
+.pr-hero{position:relative;isolation:isolate}
+.pr-hero h1{font-size:clamp(1.7rem,6.6vw,2.4rem);line-height:1.06;font-weight:820;letter-spacing:-.05em;color:#103f30;padding:0;display:flex;align-items:center;gap:.48rem}
+.pr-hero h1 span{display:block;color:#187844;font-weight:720}
+.pr-hero h1 .pr-icon{width:1.16em;height:1.16em;align-self:flex-start;margin-top:.02em}
+.pr-hero p{margin:.75rem 0 0;max-width:60%;font-size:1rem;line-height:1.42;color:#355844;text-wrap:pretty}
+.pr-art{position:absolute;width:40%;height:auto;max-height:210px;right:-2%;top:60%;transform:translateY(-50%);z-index:0;pointer-events:none}
+.stMain .st-key-mast details:not([open]){background:#ffffffde;box-shadow:0 2px 6px #1843240c;border-radius:28px;width:fit-content;max-width:100%}
+.stMain .st-key-mast details:not([open]) summary{padding:.52rem .8rem;min-height:42px}
+.stMain .st-key-mast summary p{font-size:.87rem;font-weight:650}
+.stMain .st-key-schnell{gap:.42rem}
+.stMain .st-key-schnell button{min-height:39px;border-radius:24px;padding:.3rem .72rem;background:#f3f8f2;border:1px solid #dfeadd;color:#245a3d;white-space:nowrap}
+.stMain .st-key-schnell button p{font-size:.86rem}
+.stMain .st-key-schnell button:hover{background:#dff3df;border-color:#84bf92}
+.stMain .st-key-schnell .st-key-top button,.pr-best{background:#fff1cf;color:#804201;border-color:#f8d57e}
+.stMain .st-key-schnell .st-key-active button{background:#0f5132;color:white}
+.stMain .st-key-searchbox{gap:.68rem}
+.pr-title{font-size:1.26rem;font-weight:760;letter-spacing:-.03em;color:#133f2e}
+.pr-tag,.pr-best,.pr-shop,.pr-type{display:inline-flex;align-items:center;padding:5px 10px;font-size:.81rem;font-weight:740;line-height:1.35;border-radius:10px}
+.pr-best{border:1px solid #f6d990;border-radius:30px}
+.pr-tag{background:#f3f4ed;color:#516251}
+.pr-type{background:#e8f7ed;color:var(--pine)}
+.pr-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;justify-content:space-between}
+.pr-card{display:grid;gap:10px;overflow-wrap:anywhere;line-height:1.5}
+.pr-card b{font-size:1.2rem;line-height:1.23;letter-spacing:-.02em}
+.pr-product{flex:1 1 50%;min-width:0}
+.pr-product small{display:block;margin-top:3px}
+.pr-card strong{font-size:1.85rem;line-height:1.2;letter-spacing:-.045em;color:#0f5132;white-space:nowrap}
+.fertig b,.fertig strong{text-decoration:line-through;opacity:.6}
+.pr-save{background:#edf9ef;color:#116633;border-left:4px solid #16a34a;padding:.7rem .8rem;border-radius:10px;font-size:.93rem}
+.pr-save em{font-weight:800;font-style:normal}
+.pr-card a{color:#0f6945}
+.pr-card mark{background:#fff1cf;color:#804201;padding:3px 6px;border-radius:6px}
+.summe{background:#e7f7e9;color:#0f5132;font-size:1.1rem;font-weight:750;text-align:center;border-radius:12px;padding:14px}
+.wege{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.wege a,.wege a:visited{display:grid;place-items:center;text-align:center;padding:8px;font-size:.9rem;font-weight:700;color:#0f5132;text-decoration:none}
+.wege a:first-child{background:#eaf1f8;color:#16416a;border-color:#dbe7f3}
+.stMain .stAlert{overflow:hidden}
+.stMain .stAlert [data-baseweb="notification"]{border:0;border-radius:16px}
+@media(max-width:500px){
+.stMain .block-container{padding:.75rem .7rem 4rem}
+.stMain :is(.st-key-searchbox,.st-key-mast,[class*="st-key-panel"]){padding:.95rem}
+.pr-hero p{font-size:.91rem;max-width:62%}
+.pr-art{top:48%;right:-4%}
+.stMain .st-key-schnell button{padding:.25rem .57rem;min-height:40px}
+.stMain .st-key-schnell button p{font-size:.81rem}
+.pr-card strong{font-size:1.55rem}
+}
+@media(max-width:350px){.pr-art{width:32%;top:67%}.pr-hero p{max-width:70%}}
+@media(prefers-reduced-motion:reduce){.stMain button[kind],.wege a{transition:none!important;transform:none!important}}
+
+.stMain [data-testid="stCaptionContainer"],.stMain [data-testid="stCaptionContainer"] p,.stMain .stCaptionContainer p{color:#54695d!important;opacity:1}
+.stMain .st-key-mast .pr-hero h1{margin-top:0;padding:0!important}
+.stMain [class*="st-key-panel"] .pr-card small:empty{display:none}
+.stMain .st-key-schnell button [data-testid="stIconMaterial"]{font-size:1.04rem}
+.stMain .st-key-schnell button{gap:.32rem}
+.stMain [data-testid="stVerticalBlock"]:has(>.st-key-mast){gap:.8rem}
+.stMain .st-key-mast .pr-art{display:block}
+.stMain .st-key-mast .pr-icon{display:block}
+
+.st-key-pr_results{scroll-margin-top:15px}
+
+.stMain .st-key-mast.st-key-mast{gap:.42rem}
+.stMain .st-key-searchbox.st-key-searchbox{gap:.62rem}
+.stMain [data-testid="stExpander"] summary p{font-weight:620}
+@media(min-width:370px) and (max-width:475px){
+.stMain .st-key-schnell button{min-height:42px}
+.stMain .st-key-schnell{gap:.48rem}
+}
+</style>
+""")
+    with st.container(key="mast"):
+        st.html("""<div class="pr-hero">
+<h1><img alt="" class="pr-icon" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMGY1MTMyIiBzdHJva2Utd2lkdGg9IjMuMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBhcmlhLWhpZGRlbj0idHJ1ZSI+PGNpcmNsZSBjeD0iMjQiIGN5PSIyNCIgcj0iMjAiLz48Y2lyY2xlIGN4PSIyNCIgY3k9IjI0IiByPSIxMiIvPjxwYXRoIGQ9Ik0yNCAyNEwzOSA5Ii8+PGNpcmNsZSBjeD0iMjQiIGN5PSIyNCIgcj0iMyIgZmlsbD0iIzBmNTEzMiIvPjxjaXJjbGUgY3g9IjM1IiBjeT0iMTMiIHI9IjUiIHN0cm9rZT0iI2U1ZjNkZiIgc3Ryb2tlLXdpZHRoPSIyIiBmaWxsPSIjZjU5ZTBiIi8+PC9zdmc+"><div>Preisradar<span>Deutschland</span></div></h1>
+<p>Finde in Sekunden die besten Supermarkt-Preise direkt um die Ecke</p>
+<img alt="" class="pr-art" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGNsYXNzPSJwci1hcnQiIHZpZXdCb3g9IjAgMCAyNDAgMjEwIiBhcmlhLWhpZGRlbj0idHJ1ZSI+CjxjaXJjbGUgY3g9IjEyMiIgY3k9IjEwNiIgcj0iOTAiIGZpbGw9IiNmOWVhYmMiLz4KPGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmOWU2IiBzdHJva2Utd2lkdGg9IjIiPjxjaXJjbGUgY3g9IjEyMiIgY3k9IjEwNiIgcj0iNjkiLz48Y2lyY2xlIGN4PSIxMjIiIGN5PSIxMDYiIHI9IjgxIi8+PC9nPgo8ZWxsaXBzZSBjeD0iMTIzIiBjeT0iMTg3IiByeD0iOTAiIHJ5PSIxMCIgZmlsbD0iIzFiNjI0MCIgb3BhY2l0eT0iLjEzIi8+CjxnIHRyYW5zZm9ybT0icm90YXRlKC0yMyA4MCAxMTApIj48cmVjdCB4PSI1NyIgeT0iMTIiIHdpZHRoPSIzNiIgaGVpZ2h0PSIxMzIiIHJ4PSIxOCIgZmlsbD0iI2NjNzkyZSIvPjxyZWN0IHg9IjU3IiB5PSIxMiIgd2lkdGg9IjMxIiBoZWlnaHQ9IjEyOSIgcng9IjE1IiBmaWxsPSIjZjdhZDQzIi8+PHBhdGggZD0iTTYwIDQyTDc4IDMyTTYwIDY0TDc5IDU0TTYwIDg2TDc5IDc2IiBzdHJva2U9IiNmZmUwYTIiIHN0cm9rZS13aWR0aD0iNyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9nPgo8ZyB0cmFuc2Zvcm09InJvdGF0ZSgxMiAxNDcgODApIj48cGF0aCBkPSJNMTIxIDYxTDEzNCA0MEgxNjhMMTgxIDYxVjEzOEgxMjFaIiBmaWxsPSIjZmZmZGYzIi8+PHBhdGggZD0iTTE1NSA2MUwxNjggNDBMMTgxIDYxVjEzOEgxNTVaIiBmaWxsPSIjYThkN2NlIi8+PHBhdGggZD0iTTEzMiA0MFYzMUgxNjlWNDBaIiBmaWxsPSIjMjQ2OThiIi8+PHBhdGggZD0iTTEyMSA3MEgxNTVWMTAySDEyMVoiIGZpbGw9IiM0OThjYTkiLz48cGF0aCBkPSJNMTM3IDc0UTEyMCA5NCAxMzcgOTVRMTU0IDk0IDEzNyA3NCIgZmlsbD0id2hpdGUiLz48L2c+CjxwYXRoIGQ9Ik0xNTcgMTI4UTE0OSA2MyAyMTcgNTBRMjI0IDEwNCAxNTcgMTI4IiBmaWxsPSIjMjY3NjRkIi8+PHBhdGggZD0iTTE2MCAxMjFMMjA2IDY2IiBzdHJva2U9IiM5Y2M1N2MiIHN0cm9rZS13aWR0aD0iMyIvPjxwYXRoIGQ9Ik0xNjYgMTIyUTE5MiA3NyAyMjYgOTJRMjExIDEyNSAxNjYgMTIyIiBmaWxsPSIjODNiOTRhIi8+CjxjaXJjbGUgY3g9IjEwMyIgY3k9Ijk1IiByPSIyNiIgZmlsbD0iI2VmNjA0MSIvPjxwYXRoIGQ9Ik0xMDMgNzRRMTAxIDU2IDg1IDU3UTg4IDczIDEwMyA3NE0xMDMgNzRRMTEwIDU0IDEyNSA2M1ExMTYgNzYgMTAzIDc0IiBmaWxsPSIjMTA1MTNiIi8+CjxwYXRoIGQ9Ik00OCAxMDJIMTk1TDE3OCAxODRRMTc1IDE5MCAxNjcgMTkwSDc3UTY3IDE5MCA2NSAxODFaIiBmaWxsPSIjMTI2YzQ4Ii8+PHBhdGggZD0iTTQ4IDEwMkgxNjNMMTUxIDE5MEg3NVE2NyAxOTAgNjUgMTgxWiIgZmlsbD0iIzIxOTI1ZSIvPgo8cmVjdCB4PSI0MyIgeT0iMTAxIiB3aWR0aD0iMTU3IiBoZWlnaHQ9IjEzIiByeD0iNiIgZmlsbD0iIzBjNTEzOSIvPgo8cGF0aCBkPSJNNzUgMTEwUTc1IDE2OCAxMDYgMTY4VDEzNyAxMTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZTZhYSIgc3Ryb2tlLXdpZHRoPSI4IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KPGNpcmNsZSBjeD0iMTc3IiBjeT0iMTQ4IiByPSIyNiIgZmlsbD0iI2ZmYjUzNCIgc3Ryb2tlPSIjZmZmM2NmIiBzdHJva2Utd2lkdGg9IjQiLz48cGF0aCBkPSJNMTY5IDE1NkwxODUgMTQwTTE2OSAxNDFoLjFNMTg1IDE1NWguMSIgc3Ryb2tlPSIjODA0MjEzIiBzdHJva2Utd2lkdGg9IjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8cGF0aCBkPSJNMjcgOTJsMyA5IDkgMy05IDMtMyA5LTMtOS05LTMgOS0zWk0xOTYgMThsMyA4IDggMy04IDMtMyA4LTMtOC04LTMgOC0zWiIgZmlsbD0iI2VmYTIxZCIvPgo8L3N2Zz4="></div>
+""")
+        branding()
+        gps_start()
+        start = standortwahl(db)
+    # Auch während der Schnellwahl sollen Häkchen der ursprünglichen Liste erhalten bleiben.
+    for saved_key in list(st.session_state):
+        if saved_key.startswith("korb_"):
+            st.session_state[saved_key] = st.session_state[saved_key]
+    search_slot = st.container()
+    locations = st.container()
+    prospekte = st.container()
+    results = st.container(key="pr_results")
+    tools = st.container()
+    with locations:
+        umkreis(start)
+    with tools:
+        if st.session_state.city:
+            autostart(db, st.session_state.city)
         smartphone()
-    upload(db, heute)
-    with st.container(border=True):
+    with prospekte:
+        upload(db, heute)
+    with search_slot, st.container(key="searchbox"):
         if "zettel" not in st.session_state:
             st.session_state.zettel = meta(db, "liste", LISTE)
+        quick_start()
         liste = st.text_area(
-            "Ein Artikel pro Zeile", key="zettel", on_change=liste_speichern
+            "Ein Artikel pro Zeile",
+            key="zettel",
+            on_change=edit_list,
+            height=102,
+            placeholder="Zum Beispiel Butter, Nudeln oder Tee",
+            label_visibility="collapsed",
+        )
+        st.caption(
+            "Ein Artikel pro Zeile · "
+            + (
+                "Vorschau · Liste bleibt erhalten"
+                if "saved_list" in st.session_state
+                else "Liste wird gemeinsam gespeichert"
+            )
         )
         echt = db.execute(
             """SELECT 1 FROM angebote WHERE art NOT IN ('Bestand','Beispiel')
@@ -4178,17 +4451,40 @@ def main(db):
         optionen = ["Mit Beispielen und Bestand", "Web und PDF", "Nur PDF"]
         if "preise" not in st.session_state:
             st.session_state.preise = optionen[1 if echt else 0]
-        auswahl = st.selectbox(
-            "Preise", optionen, key="preise", on_change=filter_gewaehlt
+        st.button(
+            "Jetzt beste Preise entdecken",
+            type="primary",
+            key="discover",
+            icon=":material/search:",
+            width="stretch",
+            on_click=jump_to_prices,
         )
-        st.caption(
-            "Eigenmarkenvergleich mit geschätzten Grundpreisen. Beispiele sind fiktiv. Die Liste wird wie die Angebote gemeinsam gespeichert."
+        with st.expander(
+            "Preisquellen · " + st.session_state.preise, icon=":material/tune:"
+        ):
+            auswahl = st.selectbox(
+                "Preise", optionen, key="preise", on_change=filter_gewaehlt
+            )
+            st.caption("Eigenmarkenpreise sind Richtwerte. Beispiele sind fiktiv.")
+    with results:
+        if liste.strip() or st.session_state.get("browse") == 5:
+            einkauf(db, heute, start, liste, auswahl)
+        else:
+            st.info("Wähle oben einen Vorschlag oder gib einen Artikel ein.")
+    if token := st.session_state.pop("scroll_results", None):
+        scroll = st.components.v2.component(
+            "price_scroll",
+            html="<span hidden></span>",
+            js="""
+        export default function({data}){
+            if (window.prLastScroll === data) return;
+            window.prLastScroll=data;
+            requestAnimationFrame(()=>document.querySelector(data.startsWith('back')?'.st-key-searchbox':'.st-key-pr_results')?.scrollIntoView({
+                behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'
+            }));
+        }""",
         )
-        st.button("Preise vergleichen", type="primary", width="stretch")
-    if not liste.strip():
-        st.info("Bitte gib einen Artikel ein.")
-        return
-    einkauf(db, heute, start, liste, auswahl)
+        scroll(data=token, key="jump")
     st.caption(
         "Je Zeile ein Packungspreis. Beispiele sind fiktiv. Google Maps startet mit Fußweg. Offline-Auszüge Berlin, Hamburg, München und Köln via [BBBike](https://download.bbbike.org/osm/bbbike/). "
         "Stadt Köln (DL-DE-Zero 2.0) · [© OpenStreetMap](https://www.openstreetmap.org/copyright)"
@@ -4200,3 +4496,4 @@ if __name__ == "__main__":
     with closing(sqlite3.connect(DB, timeout=15)) as db:
         db.row_factory = sqlite3.Row
         main(db)
+
