@@ -2038,6 +2038,251 @@ def drink_info(records, queries):
             )
 
 
+# Gruppe | Produkt und Aliase | SB-Gramm | Packung in Cent | Theke je 100 g in Cent
+# Modellwerte, keine Meldung über Bestand oder Bedienung vor Ort.
+FRISCH = """0|Rinderhackfleisch,Rinderhack,Rind Hackfleisch,Rinder Hackfleisch,Rinder Hack,Hackfleisch vom Rind,Rindermett|500|599|149
+0|Schweinehackfleisch,Schweinehack,Schweine Hackfleisch,Schweine Hack,Hackfleisch vom Schwein|500|399|99
+0|Gemischtes Hackfleisch,Hackfleisch gemischt,Hackfleisch halb und halb,Hack gemischt,Gemischtes Hack,Hackfleisch,Hack|500|499|119
+0|Hähnchenbrustfilet,Hähnchenbrust,Hähnchenbrustfilets,Hähnchen Brustfilet,Hähnchen Brust,Hühnerbrustfilet,Hähnchenfilet|600|649|139
+0|Hähnchen,Huhn,Grillhähnchen|1200|599|69
+0|Putenbrustfilet,Putenbrust,Putenbrustfilets,Puten Brustfilet,Pute,Putenschnitzel|500|549|139
+0|Schweineschnitzel,Schnitzel,Schweine Schnitzel,Schnitzel vom Schwein|500|449|109
+0|Schweinefilet,Schweine Filet,Schweinelende|500|599|159
+0|Rumpsteak,Rindersteak,Rinder Steak,Rindersteaks,Rumpsteaks,Rinder Rumpsteak,Rump Steak|250|699|349
+0|Rinderfilet,Rinderfiletsteak|200|899|549
+0|Schweinebraten,Schweinerollbraten|1000|799|99
+0|Bratwurst,Bratwürste,Rostbratwurst,Grillbratwurst|400|349|109
+0|Wiener Würstchen,Wiener Würstel,Wiener Würste,Wiener Wurst,Wienerwürstchen,Wiener Wuerstchen|400|399|139
+0|Leberkäse,Fleischkäse,Leberkäs,Fleischkäs|400|349|109
+0|Salami,Salamiaufschnitt,Salami Aufschnitt|100|139|199
+0|Kochschinken,Gekochter Schinken,Hinterschinken,Schinken|200|229|169
+0|Mortadella,Mortadella Aufschnitt|150|149|139
+0|Lyoner,Fleischwurst,Lyoner Aufschnitt|150|139|129
+0|Ente,Enten|2000|1398|0
+0|Gans,Weihnachtsgans,Gänsebraten,Gänsekeule|4000|3996|0
+1|Gouda jung,Junger Gouda,Gouda jung in Scheiben,Gouda,Scheibenkäse,Schnittkäse,Goudascheiben|400|319|109
+1|Gouda mittelalt,Mittelalter Gouda,Gouda mittel alt|300|299|139
+1|Edamer,Edamer Käse|400|319|109
+1|Emmentaler,Emmentaler Käse|250|249|149
+1|Tilsiter,Tilsiter Käse|250|219|119
+1|Butterkäse,Butter Käse|200|199|139
+1|Bergkäse,Berg Käse,Alpenbergkäse|200|299|199
+1|Camembert,Weichkäse Camembert|125|129|169
+1|Brie,Briekäse|200|199|149
+1|Feta,Fetakäse,Schafskäse|200|249|169
+1|Hirtenkäse,Salatkäse,Hirten Käse|250|199|119
+1|Mozzarella,Mozzarellakugel|125|89|129
+1|Parmesan,Parmigiano Reggiano,Parmigiano|200|499|299
+1|Grana Padano,Granapadano|200|379|249
+1|Frischkäse,Frisch Käse,Doppelrahmfrischkäse|200|119|119
+1|Reibekäse,Gratinkäse,Pizzakäse,Geriebener Käse,Käse gerieben|250|199|0
+2|Lachsfilet,Frischlachs,Frischer Lachs,Lachs,Lachsfilets,Lachs Filet,Wildlachsfilet|250|599|299
+2|Räucherlachs,Räucher Lachs,Lachs geräuchert,Geräucherter Lachs|100|299|399
+2|Seelachsfilet,Seelachs,Alaska Seelachs,Alaska Seelachsfilet,Alaskaseelachsfilet,Alaskaseelachs,Seelachs Filet,Alaska Seelachs Filet,Seelachsfilets,Alaska Seelachsfilets|400|399|149
+2|Kabeljaufilet,Kabeljau,Kabeljau Filet,Dorsch,Dorschfilet|250|499|259
+2|Forelle,Regenbogenforelle,Regenbogen Forelle,Forellen,Regenbogenforellen|500|649|159
+2|Dorade,Doraden,Goldbrasse|400|599|189
+2|Scholle,Schollenfilet,Schollenfilets|400|599|219
+2|Garnelen,Garnele,Shrimps,Prawns|225|399|249
+2|Riesengarnelen,Scampi,King Prawns,Riesen Garnelen|250|599|299
+2|Matjes,Matjesfilet,Matjesfilets|250|279|169
+2|Heringsfilet,Heringsfilets,Hering|200|199|139
+2|Thunfischfilet,Thunfisch,Thunfischsteak,Thunfisch Steak,Thunfisch Filet|200|599|369
+2|Fischstäbchen,Fisch Stäbchen|450|279|0"""
+
+BEREICHE = ("Fleischtheke", "Käsetheke", "Fischabteilung")
+SB = ("SB-Fleisch und Wurst", "SB-Käse", "SB-Fisch")
+FR = {}
+FA = {}
+for line in FRISCH.splitlines():
+    dept, names, g, p, t = line.split("|")
+    title, *aliases = names.split(",")
+    FR[title] = int(dept), int(g), int(p), int(t)
+    for alias in [title, *aliases]:
+        FA[normal(alias)] = title
+    PRODUCTS.setdefault(title, (DEPTS[1 if dept == "1" else 2], "kg", set()))
+
+FG = {}
+for ix, terms in enumerate(
+    (
+        "Fleisch,Fleischtheke,Frischfleisch",
+        "Käse,Käsetheke,Kaese",
+        "Fisch,Fischtheke,Fischabteilung,Frischfisch,Frischfischtheke",
+    )
+):
+    for term in terms.split(","):
+        FG[normal(term)] = {k for k, v in FR.items() if v[0] == ix}
+for terms, items in [
+    (
+        "Hack,Hackfleisch",
+        ["Rinderhackfleisch", "Schweinehackfleisch", "Gemischtes Hackfleisch"],
+    ),
+    ("Aufschnitt,Wurstaufschnitt", ["Salami", "Kochschinken", "Mortadella", "Lyoner"]),
+    ("Hähnchen,Huhn", ["Hähnchen", "Hähnchenbrustfilet"]),
+    ("Gouda,Scheibenkäse", ["Gouda jung", "Gouda mittelalt"]),
+    ("Lachs", ["Lachsfilet", "Räucherlachs"]),
+    ("Garnelen", ["Garnelen", "Riesengarnelen"]),
+    ("Feta,Hirtenkäse", ["Feta", "Hirtenkäse"]),
+    ("Parmesan,Grana Padano", ["Parmesan", "Grana Padano"]),
+]:
+    for term in terms.split(","):
+        FG[normal(term)] = set(items)
+FRE = re.compile(
+    r"\b(?:" + "|".join(map(re.escape, sorted(FA, key=len, reverse=True))) + r")\b"
+)
+
+
+@lru_cache(maxsize=4096)
+def frisch_id(name):
+    s = normal(name)
+    if has(s, "schweineschnitzel") and has(s, "wiener art"):
+        return "Schweineschnitzel"
+    if re.search(
+        r"\b(?:pizza|suppe|salat|chips|sauce|sosse|sandwich|katzenfutter|hundefutter|vegan\w*|vegetarisch\w*|wiener schnitzel|wiener art)\b",
+        s,
+    ):
+        return None
+    if has(s, "thunfisch") and re.search(
+        r"\b(?:dose|konserve|eigenen saft|in oel|sonnenblumenoel|aufguss)\b", s
+    ):
+        return None
+    found = FRE.findall(s)
+    if found:
+        return FA[max(found, key=len)]
+
+
+def fresh_targets(q):
+    key = normal(q)
+    if key in FG:
+        return FG[key]
+    return {FA[key]} if key in FA else set()
+
+
+def fresh_seed():
+    # SB-Preisstaffeln in Cent pro Packung. Keine Preiszusage für einzelne Filialen.
+    for k, (dept, g, p, t) in FR.items():
+        for chain, brand, tier in [
+            ("REWE", "ja!", 1),
+            ("EDEKA", "Gut & Günstig", 1),
+            ("ALDI NORD", "ALDI Nord", 0),
+            ("ALDI SÜD", "ALDI Süd", 0),
+            ("Lidl", "Lidl", 0),
+            ("Netto", "Netto", 0),
+            ("Penny", "Penny", 0),
+            ("Kaufland", "K-Classic", 0),
+        ]:
+            label = "TK-Fisch" if k == "Fischstäbchen" else SB[dept]
+            if chain == "Lidl":
+                brand = ("Metzgerfrisch", "Milbona", "Ocean Sea")[dept]
+            if chain.startswith("ALDI "):
+                brand = ("Meine Metzgerei", "Milsani", "Almare")[dept]
+            yield k, chain, label, brand, g, p + tier * (10 if p < 400 else 20)
+            if t and chain in ("REWE", "EDEKA", "Kaufland"):
+                yield (
+                    k,
+                    chain,
+                    ("Fleischtheke", "Käsetheke", "Frischfischtheke")[dept],
+                    "",
+                    100,
+                    t,
+                )
+
+
+def fresh_local(db, shops):
+    result = {}
+    for k, c, kind, brand, g, cents in db.execute(
+        "SELECT produkt,kette,art,marke,gramm,cent FROM frische_referenz"
+    ):
+        if k not in FR or c not in shops:
+            continue
+        d, z = shops[c]
+        if d <= RADIUS:
+            result.setdefault(k, []).append(
+                (cents * 1000 / g, d, c, kind, brand, g, cents, z)
+            )
+    for options in result.values():
+        options.sort()
+    return result
+
+
+def fresh_rate(cents, grams):
+    # Halbe Cent kaufmännisch aufrunden (3,99 € für 400 g ergeben 9,98 €/kg).
+    from decimal import Decimal, ROUND_HALF_UP
+
+    value = Decimal(cents) * 1000 / Decimal(str(grams))
+    return euro(int(value.quantize(Decimal("1"), rounding=ROUND_HALF_UP)))
+
+
+def rate_label(a):
+    if frisch_id(a["produkt"]):
+        q = basis(a["menge"])
+        if q and q[1] == "kg":
+            return fresh_rate(a["preis_cent"], round(q[0] * 1000, 8))
+    return euro(a["grund"] * 100)
+
+
+def fresh_line(row):
+    kg, d, c, kind, b, g, p, z = row
+    label = kind + (" · Eigenmarke " + b if b else "") + " · Richtwert"
+    st.html(f"""<div class="pr-card"><div class="pr-row">{shop_badge(c)}<small>{escape(label)}</small></div>
+    <div class="pr-row"><b>{euro(p)} / {g} g</b><span>{fresh_rate(p, g)}/kg</span></div>
+    <small>📍 {escape(z[0])}, {escape(z[1])} · {d:.1f} km</small></div>""")
+
+
+def fresh_cards(requested, local, offers, start):
+    if not requested:
+        return
+    st.subheader("Frische im Umkreis")
+    st.caption(
+        "Bundesweite Modellpreise für typische Packungen und 100 g an der Theke. Die Adresse zeigt die nächste Filiale der Kette. Sortiment, Bedienungstheke und Preis sind dort nicht bestätigt. Richtwerte zählen nicht zur Summe."
+    )
+    active = {
+        frisch_id(a["produkt"])
+        for a, _ in offers
+        if a["art"] not in ("Beispiel", "Bestand")
+    }
+    for k in sorted(FR, key=lambda k: k not in active):
+        if k not in requested:
+            continue
+        options = local.get(k, [])
+        actual = [
+            (a, d)
+            for a, d in offers
+            if a["art"] not in ("Beispiel", "Bestand") and frisch_id(a["produkt"]) == k
+        ]
+        with st.container(key="panel_fr_" + normal(k).replace(" ", "_")):
+            st.html(f'<div class="pr-title">{escape(k)}</div>')
+            for a, d in sorted(actual, key=lambda pair: pair[0]["grund"] or math.inf):
+                rate = (
+                    f" · {rate_label(a)}/kg"
+                    if a["grund"] and PRODUCTS[a["gruppe"]][1] == "kg"
+                    else ""
+                )
+                st.write(
+                    f"{a['art']} · {a['markt']} · {euro(a['preis_cent'])} / {a['menge']}{rate}"
+                )
+                st.caption(
+                    f"{a['produkt']} · {a['strasse']}, {a['plz']} · {d:.1f} km · {a['hinweis']}"
+                )
+            if not options:
+                st.caption("Keine passende Filiale mit Richtwert im Umkreis.")
+                continue
+            for sb in (True, False):
+                best = next((r for r in options if bool(r[4]) == sb), None)
+                if best:
+                    fresh_line(best)
+            with st.expander(
+                "Alle Richtwerte und Routen",
+                key="fresh_more_" + normal(k),
+                on_change="rerun",
+            ) as more:
+                if not more.open:
+                    continue
+                for r in options:
+                    fresh_line(r)
+                    tea_routes(start, *r[-1][2:])
+
+
 @lru_cache(maxsize=8192)
 def category(text):
     drink = beverage(drinkkey(text))
@@ -2059,6 +2304,8 @@ def category(text):
     ]
     if hits:
         return max(hits)[2]
+    if item := frisch_id(text):
+        return item
     return {
         "milka": "Schokolade",
         "chiquita": "Bananen",
@@ -2068,6 +2315,8 @@ def category(text):
 
 
 def targets(q):
+    if items := fresh_targets(q):
+        return items
     drinks = drink_targets(q)
     if drinks:
         return drinks
@@ -2079,6 +2328,15 @@ def targets(q):
 
 
 def matches(q, name, k):
+    if items := fresh_targets(q):
+        item = frisch_id(name)
+        if item:
+            return item in items
+        if normal(q) in ("fisch", "thunfisch") and k == "Thunfisch":
+            return True
+        if k == "Käse" and normal(q) in ("kaese", "kaesetheke"):
+            return True
+        return False
     if k in DRINK_ALIASES or drinkkey(q) in DG:
         return drink_match(q, name, k)
     s = norm(q)
@@ -2560,6 +2818,12 @@ for product, chain, brand, unit, price in list(SEED):
 def setup(db, heute):
     with db:
         db.execute("BEGIN IMMEDIATE")
+        db.execute("""CREATE TABLE IF NOT EXISTS frische_referenz(
+           produkt TEXT,kette TEXT,art TEXT,marke TEXT,gramm INTEGER CHECK(gramm>0),
+           cent INTEGER CHECK(cent>0),PRIMARY KEY(produkt,kette,art))""")
+        db.executemany(
+            "INSERT OR IGNORE INTO frische_referenz VALUES(?,?,?,?,?,?)", fresh_seed()
+        )
         db.execute("""CREATE TABLE IF NOT EXISTS tee_lieferpreise(
             id TEXT PRIMARY KEY,cent INTEGER CHECK(cent>0),stand TEXT)""")
         db.executemany(
@@ -2698,6 +2962,12 @@ def route(start, markt, modus):
 
 WARE = re.compile(
     r"\b(?:"
+    + "|".join(
+        re.escape(term).replace(r"\ ", r"[\s–—-]+")
+        for line in FRISCH.splitlines()
+        for term in line.split("|")[1].split(",")
+    )
+    + "|"
     + "|".join(
         re.escape(alias).replace(r"\ ", r"[\s–—-]+")
         for k in sorted(TEA_RANGE)
@@ -3491,6 +3761,9 @@ CHIPS = [
     ("Milch & Butter", "Milch\nButter", "breakfast_dining"),
     ("Kaffee", "Kaffee", "coffee"),
     ("Top-Angebote heute", None, "local_fire_department"),
+    ("🥩 Fleischtheke", "Fleischtheke", None),
+    ("🧀 Käsetheke", "Käsetheke", None),
+    ("🐟 Fischabteilung", "Fischabteilung", None),
 ]
 SHOP_COLORS = {
     "REWE": ("#c32333", "white"),
@@ -3545,7 +3818,7 @@ def quick_start():
             st.button(
                 label,
                 key=key,
-                icon=f":material/{icon}:",
+                icon=f":material/{icon}:" if icon else None,
                 on_click=chip_action,
                 args=(i,),
             )
@@ -3658,7 +3931,7 @@ def karte(a, km, start, key, diff=None):
             )
         elif a.get("grund") is not None:
             st.caption(
-                f"{euro(a['grund'] * 100)}/{PRODUCTS[a['gruppe']][1]} · {PRODUCTS[a['gruppe']][0]}"
+                f"{rate_label(a)}/{PRODUCTS[a['gruppe']][1]} · {PRODUCTS[a['gruppe']][0]}"
             )
         elif a.get("gruppe"):
             st.caption("Kein verlässlicher Grundpreis aus der Mengenangabe ableitbar.")
@@ -3751,6 +4024,8 @@ def einkauf(db, heute, start, liste, filterwahl):
     )
     refs = referenzen(db, auswahl)
     packs = tea_packs(db, auswahl)
+    fresh = fresh_local(db, auswahl)
+    requested = set()
     teas = set()
 
     lokal = []
@@ -3769,6 +4044,19 @@ def einkauf(db, heute, start, liste, filterwahl):
 
         if km <= RADIUS:
             vergleich(a, refs, packs)
+            item = frisch_id(a["produkt"])
+            if (
+                item
+                and item in fresh
+                and a["grund"] is not None
+                and PRODUCTS[a["gruppe"]][1] == "kg"
+            ):
+                a["warnung"] = ""
+                best = next((r for r in fresh[item] if r[4]), None)
+                if best and round(a["grund"] * 100, 6) > round(best[0], 6):
+                    a["warnung"] = (
+                        f"Eigenmarke laut Richtwert günstiger · {best[4]} bei {best[2]} für ca. {fresh_rate(best[6], best[5])}/kg."
+                    )
             lokal.append((a, km))
 
     if st.session_state.get("browse") == 5:
@@ -3783,6 +4071,8 @@ def einkauf(db, heute, start, liste, filterwahl):
         s.strip().casefold() for s in liste.splitlines() if s.strip()
     ):
         treffer = [(a, km) for a, km in lokal if passt(wort, a)]
+        wanted = fresh_targets(wort)
+        requested.update(wanted)
         gruppen = targets(wort) | {a["gruppe"] for a, _ in treffer}
         tea_groups = gruppen & TEA_RANGE if gruppen <= TEA_RANGE | {"Tee"} else set()
         if tea_groups:
@@ -3801,7 +4091,7 @@ def einkauf(db, heute, start, liste, filterwahl):
             teas.update(tea_groups - offered)
 
         for k in sorted(gruppen - {None}):
-            if k in tea_groups or (k == "Tee" and tea_groups):
+            if wanted or k in tea_groups or (k == "Tee" and tea_groups):
                 continue
             if k not in refs:
                 continue
@@ -3815,7 +4105,7 @@ def einkauf(db, heute, start, liste, filterwahl):
             ):
                 tipps[k] = refs[k]
         if not treffer:
-            if tea_groups & packs.keys() and drinkkey(wort) in DG:
+            if wanted or (tea_groups & packs.keys() and drinkkey(wort) in DG):
                 continue
             fehlend.append(wort)
             continue
@@ -3859,6 +4149,8 @@ def einkauf(db, heute, start, liste, filterwahl):
             args=("back",),
             icon=":material/undo:",
         )
+    if len(requested) > 1:
+        fresh_cards(requested, fresh, lokal, start)
     records = (
         reference_rows(db) if any(drink_targets(w) for w in liste.splitlines()) else []
     )
@@ -3914,7 +4206,7 @@ def einkauf(db, heute, start, liste, filterwahl):
                         continue
                     gp = item["grund"]
                     extra = (
-                        f" · {euro(gp * 100)}/{PRODUCTS[item['gruppe']][1]}"
+                        f" · {rate_label(item)}/{PRODUCTS[item['gruppe']][1]}"
                         if gp is not None
                         else ""
                     )
@@ -3929,6 +4221,8 @@ def einkauf(db, heute, start, liste, filterwahl):
                         )
                     if item["warnung"]:
                         st.warning(item["warnung"])
+    if len(requested) == 1:
+        fresh_cards(requested, fresh, lokal, start)
     tea_prices(db, teas, packs, start, heute)
     if tipps:
         st.subheader(
