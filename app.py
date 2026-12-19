@@ -787,7 +787,7 @@ CATALOG = """1|Mandarinen Mandarine|kg|0:2.49 1:2.29
 7|Cola Pepsi Coca-Cola CocaCola|l|1:0.59 0:0.65 2:0.59
 7|Limonade Fanta Sprite|l|0:0.59
 7|Kaffee Filterkaffee Röstkaffee|kg|0:11.98 1:11.98
-7|Tee Schwarztee Pfefferminztee|kg|4:24.75
+7|Tee|kg|4:24.75
 7|Bier Pils Kölsch|l|5:0.98 0:1.18
 7|Wein Rotwein Weißwein|l|1:3.32 0:3.99
 8|Schokolade Vollmilchschokolade Tafelschokolade|kg|0:12.90 1:11.90 2:11.90 3:12.90 4:12.90 5:11.90 6:12.90
@@ -880,7 +880,7 @@ Multivitaminsaft|Multivitamin,Multivitamin-Saft,Multisaft|1.49|1 l|Hohes C Multi
 Traubensaft|Traubendirektsaft|1.79|1 l|Rauch Traubensaft:2.69
 Nektar|Fruchtnektar,Orangennektar,Bananennektar,Kirschnektar,Mangonektar,Maracujanektar,Nektare|1.39|1 l|Granini Bananennektar:2.49
 Saft|Fruchtsaft,Direktsaft,Ananassaft,Tomatensaft,Kirschsaft|1.69|1 l|Rauch Ananassaft:2.79
-Eistee|Ice Tea,Icetea,Fuze Tea,Fuzetea,Pfanner Eistee,Lipton|0.79|1.5 l|Fuze Tea:1.99,Lipton Ice Tea:1.99
+Eistee|Eis Tee,Ice Tea,Iced Tea,Icetea,IceTea Pfirsich,Pfirsicheistee,Zitroneneistee,Fuze Tea,Fuzetea,Pfanner Eistee,Lipton|0.79|1.5 l|Fuze Tea:1.99,Lipton Ice Tea:1.99
 Energy|Energy Drink,Energy Drinks,Energydrink,Energydrinks,Red Bull,Monster,Monster Energy,Effect,Booster,Kong Strong|1.56|250 ml|Red Bull:1.49,Effect:1.19
 Kaffee|Filterkaffee,Röstkaffee,Kaffeepulver,Filter Kaffee|11.98|500 g|Jacobs Krönung:8.99,Melitta Auslese:7.99,Dallmayr Prodomo:9.49,Tchibo Feine Milde:8.99
 Kaffeebohnen|Ganze Bohne,Ganze Bohnen,Caffè Crema,Cafe Crema,Kaffee Bohnen|13.99|1 kg|Lavazza Caffè Crema:19.99,Jacobs Kaffeebohnen:17.99
@@ -888,9 +888,39 @@ Kaffeepads|Kaffee Pads,Kaffeepad,Padkaffee,Senseo|0.11|16 Stück|Senseo Kaffeepa
 Kaffeekapseln|Kaffee Kapseln,Kaffeekapsel,Kapselkaffee,Nespresso,Dolce Gusto|0.22|10 Stück|Lavazza Kaffeekapseln:3.99
 Espresso|Espressobohnen,Espressopulver|15.99|1 kg|Lavazza Espresso:20.99
 Instantkaffee|Löslicher Kaffee,Nescafé|29.95|200 g|Nescafé Gold:9.49
-Tee|Schwarztee,Schwarzer Tee,Darjeeling,Earl Grey,Grüntee,Grüner Tee|24.75|50 g|Meßmer Schwarztee:2.49
-Früchtetee|Fruchttee,Früchte Tee|25.8|50 g|Teekanne Früchtetee:2.49
-Kräutertee|Pfefferminztee,Kamillentee,Fencheltee,Kräuter Tee|29.75|40 g|Meßmer Kräutertee:2.39
+Tee|Teebeutel,Beuteltee,Teemischung,Teesortiment|24.75|50 g|
+Schwarztee|Schwarzer Tee,Schwarz Tee,Schwarzertee,Darjeeling,Assam,Ceylon,English Breakfast,Schwarzteemischung,Black Tea|24.75|50 g|Meßmer Schwarztee:2.49
+Grüntee|Grüner Tee,Grün Tee,Grünertee,Sencha,Japan Sencha,Gruntee,Green Tea,Jasmintee,Jasmin Tee,Gunpowder|29.75|50 g|
+Pfefferminztee|Minztee,Pfefferminz,Pfefferminze,Pfefferminz Tee,Pfefferminze Tee,Minz Tee,Minze Tee|16.07|56 g|
+Kamillentee|Kamillen Tee,Kamille Tee,Kamille|24.0|37.5 g|
+Fencheltee|Fenchel Tee|19.8|50 g|
+Früchtetee|Fruchttee,Früchte Tee,Früchtetee Mischung,Früchteteemischung,Fruchtetee,Frucht Tee|25.8|50 g|Teekanne Früchtetee:2.49
+Kräutertee|Kräuter Tee,Kräutermischung,Kräuterteemischung,Krautertee,Alpenkräutertee,Alpenkräuter Tee|29.75|40 g|Meßmer Kräutertee:2.39
+Fenchel-Anis-Kümmel|Fenchel Anis Kümmel Tee,Fenchel Anis Kümmeltee,Fenchel Anis Kummel,Anis Fenchel Kümmel,Fenchel Kümmel Anis,Anis Kümmel Fenchel|-|50 g|
+Hagebuttentee|Hagebutte,Hagebutten Tee,Hagebutte Tee,Hagebutte Hibiskus,Hagebutten|-|50 g|
+Salbeitee|Salbei Tee,Salbei,Salbeiblättertee|-|50 g|
+Rooibostee|Rooibos,Rooibos Tee,Roibusch,Roibusch Tee,Roibuschtee,Rotbusch,Rotbuschtee,Rotbusch Tee,Rotbusch Vanille,Rooibos Vanille,Rooibos Vanilla,Rooibuschtee,Rooibusch,Roibos,Roibostee,Redbush|-|50 g|
+Chai|Chai Tee,Chaitee,Masala Chai,Chai Masala,Chai Gewürztee,Yogi Tea Classic|-|50 g|
+Earl-Grey|Earl Grey Tee,Earlgrey,Earlgreytee,Earl Grey Schwarztee|-|50 g|
+Waldbeerentee|Waldbeere,Waldbeeren,Waldbeer Tee,Waldbeere Tee,Waldbeeren Tee,Waldbeertee,Beeren Tee,Beerentee,Beerenmischung Tee|-|50 g|
+Ingwer-Zitrone|Ingwer Zitrone Tee,Ingwer Zitronen Tee,Ingwer Zitronentee,Ingwer Zitrus,Zitrone Ingwer,Ingwer Zitrone,Ginger Lemon|-|50 g|
+Ingwertee|Ingwer Tee,Ingwer Kurkuma Tee,Ingwer Orange Tee,Ingwer Lemon Tee|-|50 g|
+Apfeltee|Apfel Tee,Apfel Zimt Tee,Türkischer Apfel,Apfel Zimt|-|50 g|
+Hibiskustee|Hibiskus Tee,Hibiskus,Hibiskusblütentee|-|50 g|
+Brennnesseltee|Brennesseltee,Brennnessel,Brennessel,Brennnessel Tee,Brennessel Tee|-|50 g|
+Melissentee|Melissen Tee,Zitronenmelisse,Zitronenmelissentee,Melisse Tee|-|50 g|
+Lindenblütentee|Lindenblüten Tee,Lindenblüten|-|50 g|
+Kamille-Fenchel|Kamille Fenchel Tee,Fenchel Kamille Tee|-|50 g|
+Zitronentee|Zitronen Tee,Zitrone Tee,Heiße Zitrone Tee|-|50 g|
+Himbeertee|Himbeer Tee,Himbeere Tee,Himbeer Vanille,Himbeere Vanille,Heiße Liebe|-|50 g|
+Erdbeertee|Erdbeer Tee,Erdbeere Tee,Erdbeere Sahne Tee|-|50 g|
+Abendtee|Gute Nacht Tee,Schlaftee,Schlaf Tee,Entspannungstee,Beruhigungstee,Schlaf und Nerventee|-|50 g|
+Erkältungstee|Erkältungs Tee,Hustentee,Hals und Rachen Tee,Bronchialtee,Winterkräutertee|-|50 g|
+Magen-Darm-Tee|Magen Darm,Magentee,Magen Tee,Verdauungstee|-|50 g|
+Weißtee|Weißer Tee,Weiß Tee,White Tea|-|50 g|
+Mate-Tee|Matetee,Yerba Mate Tee|-|50 g|
+Oolong|Oolong Tee,Oolongtee|-|50 g|
+Wintertee|Winter Tee,Winterzauber Tee,Weihnachtstee,Winterapfel Tee|-|50 g|
 Kakaopulver|Trinkschokolade,Backkakao,Kakaogetränkepulver,Nesquik|6.98|500 g|Nesquik:4.49
 Kakao|Trinkkakao,Schokomilch,Kakaodrink,Kakaomilch|1.69|500 ml|Müllermilch Schoko:1.49
 Bier|Lagerbier,Exportbier,Lager|0.98|0.5 l|Dortmunder Exportbier:0.89
@@ -1099,6 +1129,258 @@ def register_drinks():
 
 
 register_drinks()
+# 25er-Vergleichspreise in Cent. Modellwerte, keine Filial- oder Bestandsmeldungen.
+TEA_CHAINS = {
+    "REWE": ("ja!", 89),
+    "EDEKA": ("Gut & Günstig", 99),
+    "ALDI SÜD": ("Westcliff", 85),
+    "Lidl": ("Lord Nelson", 85),
+    "Netto": ("Netto Eigenmarke", 89),
+    "Penny": ("Penny Eigenmarke", 89),
+    "Kaufland": ("K-Classic", 89),
+}
+TEA_KINDS = (
+    "Pfefferminztee",
+    "Kamillentee",
+    "Fencheltee",
+    "Kräutertee",
+    "Früchtetee",
+    "Schwarztee",
+    "Grüntee",
+    "Fenchel-Anis-Kümmel",
+    "Hagebuttentee",
+    "Salbeitee",
+    "Rooibostee",
+    "Chai",
+    "Earl-Grey",
+    "Waldbeerentee",
+    "Ingwer-Zitrone",
+    "Ingwertee",
+    "Apfeltee",
+    "Hibiskustee",
+    "Brennnesseltee",
+    "Melissentee",
+    "Lindenblütentee",
+    "Kamille-Fenchel",
+    "Zitronentee",
+    "Himbeertee",
+    "Erdbeertee",
+    "Abendtee",
+    "Erkältungstee",
+    "Magen-Darm-Tee",
+    "Weißtee",
+    "Mate-Tee",
+    "Oolong",
+    "Wintertee",
+)
+TEA_RANGE = frozenset((*TEA_KINDS, "Eistee"))
+for chain, label in zip(
+    CHAINS,
+    (
+        "ja!",
+        "ALDI Eigenmarke",
+        "Freeway",
+        "Netto Eigenmarke",
+        "Gut & Günstig",
+        "K-Classic",
+        "Penny Eigenmarke",
+    ),
+):
+    if chain != "Lidl":  # Freeway ist bereits in register_drinks enthalten.
+        SEED.append(("Eistee", chain, label, "l", 0.79))
+for tea_kind in TEA_KINDS:
+    for chain, (brand, cents) in TEA_CHAINS.items():
+        SEED.append((tea_kind, chain, brand, "25 Beutel", cents / 100))
+
+# Produktseiten enthalten die Größe, der Preis hängt vom Standort ab.
+TEA_WEIGHTS = {
+    ("Pfefferminztee", "REWE", "ja!"): (
+        56,
+        "https://www.rewe.de/shop/p/ja-pfefferminztee-56g-25-beutel/546040",
+    ),
+    ("Kamillentee", "REWE", "ja!"): (
+        37.5,
+        "https://www.rewe.de/shop/p/ja-kamillentee-37-5g-25-beutel/546026",
+    ),
+}
+
+# Lieferangebote bleiben getrennt von Prospekten und Ladenpreisen.
+TEA_PAGES = {
+    "rewe-sofort-lieferung-neustadt-sued/items/tee-84": ("REWE", "Salierring 47-53"),
+    "edeka-heyssel/items/fruchte-krautertee-77": ("EDEKA", "Hohenstaufenring 28"),
+    "edeka-heyssel/items/schwarz-gruntee-76": ("EDEKA", "Hohenstaufenring 28"),
+}
+TEA_SITE = "https://wolt.com/de/deu/cologne/venue/"
+TEA_ITEMS = {
+    "8177640b3d04383d73ffeab8": (
+        "Pfefferminztee",
+        "REWE Bio Pfefferminztee 30g, 20 Beutel",
+        20,
+        30,
+        0,
+        99,
+    ),
+    "519357862d8ae227c6a9212d": (
+        "Pfefferminztee",
+        "EDEKA Bio Pfefferminz Tee 20 Stück, 40 g",
+        20,
+        40,
+        1,
+        179,
+    ),
+    "b6e8481c402bce548f1b5a96": (
+        "Kamillentee",
+        "Gut & Günstig Kamille 25 Stück, 37 g",
+        25,
+        37,
+        1,
+        99,
+    ),
+    "11c886f1ff460a3543d91598": (
+        "Fencheltee",
+        "Gut & Günstig Fencheltee, 25 x 3 g",
+        25,
+        75,
+        1,
+        139,
+    ),
+    "25f99c4cb2650d2843d27c73": (
+        "Grüntee",
+        "EDEKA Bio Grüner Tee 25 Stück, 50 g",
+        25,
+        50,
+        2,
+        189,
+    ),
+}
+
+
+def tea_delivery(html, path):
+    shop, _, section = path.split("/")
+    street = TEA_PAGES[path][1]
+    if '"streetAddress":"' + street + '"' not in html:
+        return []
+    data = json.loads(html.split('class="query-state">', 1)[1].split("</script>", 1)[0])
+    rows = []
+    for query in data["queries"]:
+        if query["queryKey"][:4] != ["venue-assortment", "category", shop, section]:
+            continue
+        for page in query["state"]["data"]["pages"]:
+            for item in page["items"]:
+                key = item.get("id")
+                if key not in TEA_ITEMS:
+                    continue
+                _, title, _, _, index, _ = TEA_ITEMS[key]
+                if tuple(TEA_PAGES)[index] != path or item.get("name") != title:
+                    continue
+                price = item.get("price")
+                if (
+                    type(price) == int
+                    and 0 < price < 10000
+                    and not item.get("disabled_info")
+                ):
+                    rows.append((key, price))
+    return rows
+
+
+def update_tea(path):
+    response = requests.get(TEA_SITE + path, timeout=6)
+    response.raise_for_status()
+    return tea_delivery(response.content.decode("utf-8"), path)
+
+
+def tea_packs(db, auswahl):
+    packs = {}
+    for k, c, b, p, source, stamp in db.execute(
+        "SELECT produkt,kette,marke,preis,quelle,stand FROM koeln_referenz WHERE einheit='25 Beutel' OR (produkt='Eistee' AND einheit='l')"
+    ):
+        if k not in TEA_RANGE or c not in auswahl:
+            continue
+        dist, ziel = auswahl[c]
+        if dist > RADIUS:
+            continue
+        packs.setdefault(k, []).append(
+            (round(p * 100), dist, c, b, ziel, source, stamp)
+        )
+    for options in packs.values():
+        options.sort()
+    return packs
+
+
+def tea_prices(db, requested, packs, start, today):
+    if not requested:
+        return
+    delivery = []
+    for key, cent, stamp in db.execute(
+        "SELECT id,cent,stand FROM tee_lieferpreise ORDER BY cent"
+    ):
+        if key not in TEA_ITEMS:
+            continue
+        kind, title, count, grams, index, _ = TEA_ITEMS[key]
+        if kind not in requested:
+            continue
+        path = tuple(TEA_PAGES)[index]
+        chain, street = TEA_PAGES[path]
+        store = next((f for f in FILIALEN if f[:2] == (chain, street)), None)
+        if not store:
+            continue
+        dist = haversine(start, store[3:])
+        if dist <= RADIUS:
+            delivery.append((kind, title, cent, count, grams, stamp, path, store, dist))
+    if delivery:
+        st.subheader("Tee · lokale Lieferpreise")
+        st.caption(
+            "Wolt-Preise zum angegebenen Abrufdatum. Im Laden können Preis und Verfügbarkeit abweichen. Ohne Liefergebühren und nicht in der Einkaufssumme."
+        )
+        for kind, title, cent, count, grams, stamp, path, store, dist in delivery:
+            chain, street, plz, y, x = store
+            when = date.fromisoformat(stamp)
+            age = "Letzter bekannter Preis · " if (today - when).days > 7 else ""
+            with st.container(border=True):
+                st.write(f"**{title} · {euro(cent)}**")
+                st.caption(f"{chain} · {street}, {plz} Köln · {dist:.1f} km Luftlinie")
+                st.caption(
+                    f"{cent / count:.2f} ct/Beutel".replace(".", ",")
+                    + f" · {euro(cent * 1000 / grams)}/kg · {age}[Wolt · {when:%d.%m.%Y}]({TEA_SITE + path})"
+                )
+                tea_routes(start, y, x)
+    kinds = sorted(requested & packs.keys())
+    if not kinds:
+        return
+    st.subheader("Tee · Eigenmarken im Umkreis")
+    st.caption(
+        "Modellpreise der jeweiligen Kette für 25 Beutel, bei Eistee für 1 Liter. Für Spezialsorten gilt derselbe Vergleichswert wie für Standardtee. Sorten und Packungsgrößen können je nach Kette abweichen. Die Adressen zeigen die jeweils nächste Filiale der Kette. Richtwerte bestätigen weder Regalpreis noch Bestand und zählen nicht zur Summe."
+    )
+    for k in kinds:
+        options = packs[k]
+        cent, dist, c, b, target, source, stamp = options[0]
+        size = "1 Liter" if k == "Eistee" else "25 Beutel"
+        st.success(f"{k.replace('-', ' ')} · {b} bei {c} · ca. {euro(cent)} für {size}")
+        st.caption(
+            f"{target[0]}, {target[1]} Köln · {dist:.1f} km Luftlinie · {source} {stamp or ''}"
+        )
+        tea_routes(start, *target[2:])
+        with st.expander(f"{k} · {len(options)} Ketten vergleichen"):
+            for price, d, chain, brand, ziel, src, day in options:
+                st.write(f"**{chain} · {brand} · ca. {euro(price)}**")
+                st.caption(f"{ziel[0]}, {ziel[1]} Köln · {d:.1f} km Luftlinie")
+                detail = f"{price / 25:.2f} ct/Beutel".replace(".", ",")
+                if k == "Eistee":
+                    detail = f"{euro(price)}/l"
+                if (k, chain, brand) in TEA_WEIGHTS:
+                    grams, url = TEA_WEIGHTS[k, chain, brand]
+                    detail += (
+                        f" · {euro(price * 1000 / grams)}/kg · [Packungsgröße]({url})"
+                    )
+                st.caption(f"{detail} · {src} {day or ''}")
+
+
+def tea_routes(start, lat, lon):
+    zielpunkt = dict(lat=lat, lon=lon)
+    st.html(f"""<div class="wege"><a href="{route(start, zielpunkt, "transit")}" target="_blank" rel="noopener noreferrer">Mit Bus &amp; Bahn (VRS / ÖPNV)</a>
+    <a href="{route(start, zielpunkt, "walking")}" target="_blank" rel="noopener noreferrer">Zu Fuß / Auto</a></div>""")
+
+
 BEER = "Bier Kölsch Pils Helles Weizenbier Altbier Alkoholfreies-Bier Radler Malzbier Alkoholfreies-Radler"
 WINE = "Wein Weißwein Rotwein Rosé Glühwein Alkoholfreier-Wein"
 SPARKLING = "Sekt Prosecco Champagner Alkoholfreier-Sekt"
@@ -1134,7 +1416,38 @@ drink_group("Cola", "Cola Cola-Mix")
 drink_group("Schorle,Schorlen", "Schorle Apfelschorle")
 drink_group("Saft,Säfte,Fruchtsaft,Fruchtsäfte", JUICE)
 drink_group("Kaffee", COFFEE)
-drink_group("Tee", "Tee Früchtetee Kräutertee")
+drink_group("Tee,Tees,Teesorten", "Tee Eistee " + " ".join(TEA_KINDS))
+drink_group(
+    "Teebeutel,Beuteltee,Teemischung,Teesortiment", "Tee " + " ".join(TEA_KINDS)
+)
+
+
+def tea_family(parent, children):
+    for alias in DRINK_ALIASES[parent]:
+        if drinkkey(alias) in {
+            drinkkey(parent),
+            drinkkey(parent.replace("tee", " tee")),
+            "schwarzer tee",
+            "schwarzertee",
+            "fruchttee",
+            "frucht tee",
+            "fruchtetee",
+            "krautertee",
+        }:
+            drink_group(alias, parent + " " + children)
+
+
+tea_family(
+    "Kräutertee",
+    "Pfefferminztee Kamillentee Fencheltee Fenchel-Anis-Kümmel Salbeitee Brennnesseltee Melissentee Lindenblütentee Kamille-Fenchel Ingwertee Ingwer-Zitrone Abendtee Erkältungstee Magen-Darm-Tee",
+)
+tea_family(
+    "Früchtetee",
+    "Apfeltee Hagebuttentee Hibiskustee Waldbeerentee Himbeertee Erdbeertee Zitronentee Wintertee",
+)
+tea_family("Schwarztee", "Earl-Grey")
+tea_family("Fencheltee", "Fenchel-Anis-Kümmel Kamille-Fenchel")
+tea_family("Ingwertee", "Ingwer-Zitrone")
 drink_group("Kakao", "Kakao Kakaopulver")
 drink_group("Korn", "Korn Doppelkorn")
 drink_group(
@@ -1152,7 +1465,9 @@ drink_group(
     + JUICE
     + " "
     + COFFEE
-    + " Tee Früchtetee Kräutertee Kakao Kakaopulver Alkoholfreies-Bier Alkoholfreies-Radler Alkoholfreier-Wein Alkoholfreier-Sekt",
+    + " Tee "
+    + " ".join(TEA_KINDS)
+    + " Kakao Kakaopulver Alkoholfreies-Bier Alkoholfreies-Radler Alkoholfreier-Wein Alkoholfreier-Sekt",
 )
 drink_group("Wasser still,Stilles Wasser,Medium Wasser,Classic Wasser", "Wasser")
 drink_group("Wasser", "Wasser")
@@ -1193,6 +1508,11 @@ MIX_RE = re.compile(
 def beverage(s):
     if has(s, "eis tee"):
         return "Eistee"
+    if re.search(
+        r"\b(?:zahnpasta|kaugummi|mundwasser|bonbon|oel|shampoo|seife|sirup|pralinen|likoer|pflanze|extrakt|gewuerz)\b",
+        s,
+    ) and re.search(r"\b(?:pfefferminz|pfefferminze|kamille)\b", s):
+        return None
     if FOOD_HINT.search(s) or has(s, "mehl") or has(s, "weizen nudeln"):
         return None
     if has(s, "bacardi razz") and (
@@ -1209,6 +1529,17 @@ def beverage(s):
         return None
 
     choices = types + brands
+    if "Eistee" in choices:
+        return "Eistee"
+    if any(t in TEA_KINDS for t in types):
+        if re.search(
+            r"\b(?:sirup|saft|limonade|schorle|wasser|bonbon|kaugummi|zahnpasta|shampoo|seife|duschgel|creme|pflanze|gewuerz|marmelade|konfituere|likoer|oel|shot|shots|smoothie|eisteepulver|latte)\b",
+            s,
+        ):
+            return next((t for t in choices if t not in TEA_RANGE and t != "Tee"), None)
+        for t in reversed(TEA_KINDS):
+            if t in types:
+                return t
     if "Alkoholfreies-Radler" in choices or (FREE.search(s) and "Radler" in choices):
         return "Alkoholfreies-Radler"
     if FREE.search(s) or "Alkoholfreies-Bier" in choices:
@@ -1292,6 +1623,8 @@ def drink_match(q, name, k):
         and not has(s, "sport")
     ):
         return False
+    if k in TEA_KINDS and s in DG and not DG[s].isdisjoint(TEA_KINDS):
+        return k in DG[s]
     if s in SPECIFIC:
         return k is not None and has(n, s)
     if s == "spezi":
@@ -1316,6 +1649,12 @@ def drink_match(q, name, k):
             return k in DG[s]
     if not k:
         return False
+    if k in TEA_KINDS:
+        for alias in sorted(DRINK_ALIASES[k], key=len, reverse=True):
+            term = drinkkey(alias)
+            if has(s, term):
+                extra = re.sub(r"\b" + re.escape(term) + r"\b", " ", s)
+                return all(has(n, w) for w in extra.split())
     if (
         s
         in {
@@ -1389,13 +1728,8 @@ SPECIFIC = {
         "Cabernet Sauvignon",
         "Shiraz",
         "Cava",
-        "Pfefferminztee",
-        "Kamillentee",
-        "Fencheltee",
         "Darjeeling",
         "Earl Grey",
-        "Grüntee",
-        "Grüner Tee",
         "Bourbon",
         "Scotch",
         "Single Malt",
@@ -1832,6 +2166,9 @@ def basis(menge):
         "stück": ("Stück", 1),
         "stk": ("Stück", 1),
         "er": ("Stück", 1),
+        "beutel": ("Beutel", 1),
+        "teebeutel": ("Beutel", 1),
+        "filterbeutel": ("Beutel", 1),
     }
     if u not in scale:
         return None
@@ -1862,14 +2199,33 @@ def referenzen(db, auswahl):
     return refs
 
 
-def vergleich(a, refs):
+def vergleich(a, refs, packs=None):
     k = a["gruppe"] = category(a["produkt"])
     a["grund"] = None
     a["warnung"] = ""
     q = basis(a["menge"])
+    if k in TEA_KINDS and q and q[1] in ("Stück", "Beutel"):
+        a["grund"] = a["preis_cent"] / 100 / q[0]
+        a["tee_beutel"] = True
+        if packs and k in packs:
+            cent, _, chain, brand, *_ = packs[k][0]
+            if a["preis_cent"] * 25 > cent * q[0]:
+                a["warnung"] = (
+                    f"Eigenmarke pro Beutel laut Richtwert günstiger · {brand} bei {chain} ca. {euro(cent)} für 25 Beutel."
+                )
+        return
     if not q or not k or PRODUCTS[k][1] != q[1]:
         return
     a["grund"] = a["preis_cent"] / 100 / q[0]
+    if packs and k in packs:
+        for cent, _, chain, brand, *_ in packs[k]:
+            if (k, chain, brand) in TEA_WEIGHTS:
+                grams, _ = TEA_WEIGHTS[k, chain, brand]
+                if round(a["grund"], 5) > round(cent * 10 / grams, 5):
+                    a["warnung"] = (
+                        f"Eigenmarke pro kg laut Richtwert günstiger · {brand} bei {chain} ca. {euro(cent)} für {grams:g} g."
+                    )
+                return
     if k in refs:
         p, c, b, *_ = refs[k]
         if round(a["grund"], 5) > p:
@@ -2029,9 +2385,17 @@ VALUES (?,?,?,?,?,?,?)"""
 def setup(db, heute):
     with db:
         db.execute("BEGIN IMMEDIATE")
+        db.execute("""CREATE TABLE IF NOT EXISTS tee_lieferpreise(
+            id TEXT PRIMARY KEY,cent INTEGER CHECK(cent>0),stand TEXT)""")
+        db.executemany(
+            "INSERT OR IGNORE INTO tee_lieferpreise VALUES(?,?,?)",
+            [(key, t[-1], "2026-12-19") for key, t in TEA_ITEMS.items()],
+        )
         db.execute("""CREATE TABLE IF NOT EXISTS getraenke_marken(
             produkt TEXT,marke TEXT,gebinde TEXT,cent INTEGER CHECK(cent>0),
             PRIMARY KEY(produkt,marke,gebinde))""")
+        db.execute("""UPDATE OR IGNORE getraenke_marken SET produkt='Schwarztee'
+                      WHERE produkt='Tee' AND marke='Meßmer Schwarztee' AND gebinde='50 g'""")
         db.executemany(
             "INSERT OR IGNORE INTO getraenke_marken(produkt,marke,gebinde,cent) VALUES(?,?,?,?)",
             PACKS,
@@ -2152,6 +2516,12 @@ def route(start, markt, modus):
 
 WARE = re.compile(
     r"\b(?:"
+    + "|".join(
+        re.escape(alias).replace(r"\ ", r"[\s–—-]+")
+        for k in sorted(TEA_RANGE)
+        for alias in DRINK_ALIASES[k]
+    )
+    + "|"
     + "|".join(re.escape(a) for _, _, aliases in PRODUCTS.values() for a in aliases)
     + "|"
     + "|".join(
@@ -2163,7 +2533,7 @@ WARE = re.compile(
 )
 MENGE = re.compile(
     r"(?<!\w)(?:\d+\s*[x×]\s*)?\d+(?:[.,]\d+)?\s*-?\s*"
-    r"(?:kg|g|ml|cl|l|liter|stück|stk|er|packung|bund|kopf|glas|dose|flasche|netz)\b",
+    r"(?:kg|g|ml|cl|l|liter|stück|stk|teebeutel|filterbeutel|beutel|er|packung|bund|kopf|glas|dose|flasche|netz)\b",
     re.I,
 )
 PREIS = re.compile(
@@ -2593,6 +2963,7 @@ def aktualisieren(db, heute):
                 jobs[quelle + " · " + f[1]] = pool.submit(fun, nr, heute)
         for m in ("REWE", "EDEKA"):
             jobs["Marktguru · " + m + " 50931"] = pool.submit(marktguru, m, heute)
+        tea_jobs = [pool.submit(update_tea, path) for path in TEA_PAGES]
         for titel, job in jobs.items():
             try:
                 rows = job.result()
@@ -2609,6 +2980,24 @@ def aktualisieren(db, heute):
                     titel
                     + " · Abruf oder Speicherung fehlgeschlagen. Bitte später erneut versuchen."
                 )
+        for job in tea_jobs:
+            try:
+                fresh = job.result()
+                with db:
+                    db.executemany(
+                        "INSERT OR REPLACE INTO tee_lieferpreise VALUES(?,?,?)",
+                        [(key, price, heute.isoformat()) for key, price in fresh],
+                    )
+            except (
+                requests.RequestException,
+                ValueError,
+                TypeError,
+                KeyError,
+                AttributeError,
+                IndexError,
+                sqlite3.Error,
+            ):
+                continue  # Letzten Abruf mit ursprünglichem Datum behalten.
     return status
 
 
@@ -2910,7 +3299,11 @@ def karte(a, km, start, key):
           <div>{art} {escape(a["kategorie"] or "")}{quelle}</div>
           <small>{escape(a["hinweis"])}</small>
         </section>""")
-        if a.get("grund") is not None:
+        if a.get("tee_beutel"):
+            st.caption(
+                f"{a['grund'] * 100:.2f} ct/Beutel".replace(".", ",") + " · Getränke"
+            )
+        elif a.get("grund") is not None:
             st.caption(
                 f"{euro(a['grund'] * 100)}/{PRODUCTS[a['gruppe']][1]} · {PRODUCTS[a['gruppe']][0]}"
             )
@@ -2999,6 +3392,8 @@ def einkauf(db, heute, start, liste, filterwahl):
         (heute.isoformat(),),
     )
     refs = referenzen(db, auswahl)
+    packs = tea_packs(db, auswahl)
+    teas = set()
 
     lokal = []
     for a in rows:
@@ -3006,11 +3401,18 @@ def einkauf(db, heute, start, liste, filterwahl):
             continue
         if filterwahl == "Web und PDF" and a["art"] in ("Bestand", "Beispiel"):
             continue
+        if (
+            a["preisfiliale"]
+            and not a["filiale"]
+            and category(a["produkt"]) in TEA_RANGE
+        ):
+            a = dict(a)
+            a["filiale"] = a["preisfiliale"]
         if not a["filiale"] and a["markt"] not in auswahl:
             continue
         a, km = zuordnen(a, start, auswahl)
         if km <= RADIUS:
-            vergleich(a, refs)
+            vergleich(a, refs, packs)
             lokal.append((a, km))
 
     korb, fehlend, summen = [], [], {}
@@ -3022,7 +3424,25 @@ def einkauf(db, heute, start, liste, filterwahl):
     ):
         treffer = [(a, km) for a, km in lokal if passt(wort, a)]
         gruppen = targets(wort) | {a["gruppe"] for a, _ in treffer}
+        tea_groups = gruppen & TEA_RANGE if gruppen <= TEA_RANGE | {"Tee"} else set()
+        if tea_groups:
+            treffer.sort(
+                key=lambda pair: (
+                    pair[0]["art"] not in (WOCHE, AKTION, "Kurzaktion"),
+                    pair[0]["preis_cent"],
+                    pair[1],
+                )
+            )
+            offered = {
+                a["gruppe"]
+                for a, _ in treffer
+                if a["art"] in (WOCHE, AKTION, "Kurzaktion")
+            }
+            teas.update(tea_groups - offered)
+
         for k in sorted(gruppen - {None}):
+            if k in tea_groups or (k == "Tee" and tea_groups):
+                continue
             if k not in refs:
                 continue
             if not any(
@@ -3035,11 +3455,14 @@ def einkauf(db, heute, start, liste, filterwahl):
             ):
                 tipps[k] = refs[k]
         if not treffer:
+            if tea_groups & packs.keys() and drinkkey(wort) in DG:
+                continue
             fehlend.append(wort)
             continue
         a, km = min(
             treffer,
             key=lambda x: (
+                bool(tea_groups) and x[0]["art"] not in (WOCHE, AKTION, "Kurzaktion"),
                 x[0]["preis_cent"],
                 bool(x[0]["hinweis"]),
                 x[1],
@@ -3079,7 +3502,10 @@ def einkauf(db, heute, start, liste, filterwahl):
                 hints[query] = prices
                 fehlend.remove(query.casefold())
     show_fallbacks(hints)
-    drink_info(records, liste.splitlines())
+    drink_info(
+        records,
+        [q for q in liste.splitlines() if not drink_targets(q) <= TEA_RANGE | {"Tee"}],
+    )
     if korb:
         with st.container(border=True):
             st.html(
@@ -3101,7 +3527,12 @@ def einkauf(db, heute, start, liste, filterwahl):
     elif hints:
         export(korb, fehlend, gesamt, rest, hints)
     if details:
-        with st.expander("Weitere Treffer und Grundpreise"):
+        with st.expander(
+            "Weitere Treffer und Grundpreise",
+            expanded=any(
+                drinkkey(word) in {"tee", "tees", "teesorten"} for word, _, _ in details
+            ),
+        ):
             for wort, rows, best in details:
                 st.text(wort)
                 for item, dist in rows:
@@ -3113,11 +3544,18 @@ def einkauf(db, heute, start, liste, filterwahl):
                         if gp is not None
                         else ""
                     )
+                    if item.get("tee_beutel"):
+                        extra = f" · {gp * 100:.2f} ct/Beutel".replace(".", ",")
                     st.text(
                         f"{item['produkt']} · {item['menge']} · {euro(item['preis_cent'])}{extra} · {item['markt']} · {item['art']}"
                     )
+                    if item["gruppe"] in TEA_RANGE and item["filiale"]:
+                        st.caption(
+                            f"{item['strasse']}, {item['plz']} Köln · {dist:.1f} km Luftlinie"
+                        )
                     if item["warnung"]:
                         st.warning(item["warnung"])
+    tea_prices(db, teas, packs, start, heute)
     if tipps:
         st.subheader(
             "Eigenmarken und Einstiegspreise im Umkreis"
