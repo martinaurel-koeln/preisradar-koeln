@@ -4876,12 +4876,133 @@ def adresse_speichern():
         s.standort_aktiv = (text, punkt, s.exakt)
         gps_reset()
         s.wohnort = text
+        s.has_manual = True
+        remember_location()
     except (ValueError, sqlite3.Error) as e:
         s.ortfehler = str(e) + " Der bisherige Standort bleibt aktiv."
 
 
+GPS_LIMIT = 1000
+STORAGE_KEY = "preisradar.location.v1"
+
+
+def remember_location(clear=False):
+    s = st.session_state
+    manual = None
+    if s.get("has_manual"):
+        address, point, exact = s.standort_aktiv
+        manual = dict(
+            address=address, point=list(point), city=s.manual_city, exact=exact
+        )
+    gps = None
+    if "gps_punkt" in s:
+        gps = dict(
+            address=s.get("gps_adresse", ""),
+            point=list(s.gps_punkt),
+            city=s.get("gps_city", ""),
+            accuracy=s.gps_accuracy,
+        )
+    value = None if clear else dict(radius_km=RADIUS, manual=manual, gps=gps)
+    s.location_write = dict(id=uuid4().hex, key=STORAGE_KEY, value=value)
+
+
+def write_location():
+    s = st.session_state
+    if "location_write" not in s:
+        return
+    writer = st.components.v2.component(
+        "preisradar_store_location",
+        html="<span hidden></span>",
+        js="""
+        export default function({data,setTriggerValue}) {
+            if (window.__preisradarWrite === data.id) return;
+            window.__preisradarWrite = data.id;
+            try {
+                if (data.value === null) localStorage.removeItem(data.key);
+                else localStorage.setItem(data.key, JSON.stringify(data.value));
+            } catch (_) {
+                setTriggerValue("blocked",data.id);
+            }
+        }""",
+    )
+    if writer(
+        key="save_location", data=s.location_write, on_blocked_change=lambda: None
+    ).blocked:
+        st.caption("Browserspeicher gesperrt. Änderungen gelten nur für diese Sitzung.")
+
+
+def valid_point(point):
+    return (
+        isinstance(point, list)
+        and len(point) == 2
+        and all(type(v) in (float, int) and -180 <= v <= 180 for v in point)
+        and inside(*point)
+    )
+
+
+def precise(value):
+    return type(value) in (float, int) and 0 <= value <= GPS_LIMIT
+
+
+def restore_location(value):
+    if not isinstance(value, dict) or value.get("radius_km") != RADIUS:
+        return False
+
+    def valid(item):
+        return (
+            isinstance(item, dict)
+            and valid_point(item.get("point"))
+            and all(
+                isinstance(item.get(k), str) and len(item[k]) <= 512
+                for k in ("address", "city")
+            )
+        )
+
+    s = st.session_state
+    manual, gps = value.get("manual"), value.get("gps")
+    use_manual = (
+        valid(manual)
+        and manual["address"].strip()
+        and type(manual.get("exact")) is bool
+    )
+    use_gps = valid(gps) and precise(gps.get("accuracy"))
+    if not (use_manual or use_gps):
+        return False
+    gps_reset()
+    if use_manual:
+        s.has_manual = True
+        s.manual_city = manual["city"]
+        s.standort_aktiv = (manual["address"], tuple(manual["point"]), manual["exact"])
+        s.wohnort, _, s.exakt = s.standort_aktiv
+    if use_gps:
+        s.gps_punkt = tuple(gps["point"])
+        s.gps_accuracy = gps["accuracy"]
+        s.gps_city = gps["city"]
+        s.gps_adresse = gps["address"]
+        s.gps_feld_aktualisieren = True
+        if not s.gps_adresse:
+            start_reverse()
+    return True
+
+
+def start_reverse():
+    s = st.session_state
+    _, _, _, last, lock = resources()
+    s.gps_job = reverse_pool().submit(gps_address, s.gps_punkt, last, lock)
+
+
+def forget_location():
+    s = st.session_state
+    gps_reset()
+    s.has_manual = False
+    s.manual_city = "Köln"
+    s.standort_aktiv = (START, CENTER, True)
+    s.wohnort, s.exakt = START, True
+    remember_location(clear=True)
+
+
 GPS_JS = """
-export default function({parentElement, data, setTriggerValue}) {
+export default function({parentElement, data, setTriggerValue, setStateValue}) {
     const button = parentElement.querySelector("button");
     const auto = data.auto;
     const token = data.token;
@@ -4890,20 +5011,29 @@ export default function({parentElement, data, setTriggerValue}) {
     const request = () => {
         if (auto && state.started === token) return;
         if (auto) state.started = token;
+        if (auto && !data.skipStored) {
+            try {
+                const saved = JSON.parse(localStorage.getItem(data.key));
+                if (saved) {
+                    setStateValue("ort", {token, saved});
+                    return;
+                }
+            } catch (_) { /* Privater Modus oder ungültiger Eintrag */ }
+        }
         const id = Symbol();
         state.active = id;
         if (button) {
             button.disabled = true;
             button.textContent = "Standort wird ermittelt …";
         }
-        const finish = point => {
+        const finish = (point, accuracy=null) => {
             if (state.active !== id) return;
             state.active = null;
             if (button) {
                 button.disabled = false;
-                button.textContent = "Aktuellen Handy-Standort (GPS) verwenden";
+                button.textContent = "Aktuellen Standort verwenden";
             }
-            setTriggerValue("ort", {token, point});
+            (auto ? setStateValue : setTriggerValue)("ort", {token, point, accuracy});
         };
         try {
             if (!window.isSecureContext || !navigator.geolocation ||
@@ -4912,7 +5042,11 @@ export default function({parentElement, data, setTriggerValue}) {
                 return;
             }
             navigator.geolocation.getCurrentPosition(
-                pos => finish([pos.coords.latitude, pos.coords.longitude]),
+                pos => {
+                    const {latitude,longitude,accuracy} = pos.coords;
+                    const ok = Number.isFinite(accuracy) && accuracy >= 0 && accuracy <= data.limit;
+                    finish(ok ? [latitude, longitude] : null, ok ? accuracy : -1);
+                },
                 () => finish(null),
                 {enableHighAccuracy:true, timeout:10000, maximumAge:0}
             );
@@ -4932,6 +5066,7 @@ def gps_reset():
     task = s.pop("gps_job", None)
     if task is not None:
         task.cancel()
+    s.pop("gps_accuracy", None)
     s.pop("gps_city", None)
     s.pop("gps_punkt", None)
     s.pop("gps_adresse", None)
@@ -4946,20 +5081,29 @@ def gps_result(event, auto):
     if auto and not s.gps_auto:
         return False
     s.gps_auto = False
+    if auto and "saved" in event:
+        if restore_location(event["saved"]):
+            return True
+        # Unbrauchbare Browserdaten einmal überspringen, dann regulärer GPS-Start.
+        s.gps_auto = True
+        s.skip_stored = True
+        s.gps_token = uuid4().hex
+        st.rerun()
     point = event.get("point")
-    if not (
-        isinstance(point, list)
-        and len(point) == 2
-        and all(type(v) in (float, int) and math.isfinite(v) for v in point)
-        and inside(*point)
-    ):
-        # Bei einer erfolglosen Abfrage bleibt der aktive Standort unverändert.
+    accuracy = event.get("accuracy")
+    if point is None and accuracy is None:
+        return False
+    if not precise(accuracy):
+        s.ortfehler = "Hinweis: Dein Gerät liefert nur eine ungefähre Netz-Ortung – für exakte Ergebnisse bitte Straße & PLZ eingeben"
+        return False
+    if not valid_point(point):
         return False
     gps_reset()
     s.gps_punkt = tuple(point)
+    s.gps_accuracy = accuracy
     s.gps_feld_aktualisieren = True
-    _, _, _, last, lock = resources()
-    s.gps_job = reverse_pool().submit(gps_address, tuple(point), last, lock)
+    remember_location()
+    start_reverse()
     return True
 
 
@@ -5012,6 +5156,7 @@ def gps_progress():
     if job is not None and job.done():
         s.pop("gps_job")
         s.gps_adresse, s.gps_city = job.result()
+        remember_location()
         s.gps_feld_aktualisieren = True
         st.rerun()
 
@@ -5034,10 +5179,17 @@ def gps_start():
         )
         event = auto(
             key="gps_start",
-            data={"auto": True, "token": s.gps_token},
+            data={
+                "auto": True,
+                "token": s.gps_token,
+                "key": STORAGE_KEY,
+                "skipStored": s.get("skip_stored", False),
+                "limit": GPS_LIMIT,
+            },
             on_ort_change=lambda: None,
         ).ort
         if event is not None:
+            s.exakt = s.standort_aktiv[2]
             gps_result(event, True)
 
 
@@ -5045,6 +5197,7 @@ def gespeicherten_ort_aktivieren():
     s = st.session_state
     gps_reset()
     s.wohnort, _, s.exakt = s.standort_aktiv
+    remember_location(clear=not s.get("has_manual"))
 
 
 def standortwahl(db):
@@ -5061,7 +5214,11 @@ def standortwahl(db):
         # Erst vor dem Erzeugen des Widgets ändern, auch nach einem Fragment-Rerun.
         if s.pop("gps_feld_aktualisieren", False):
             s.wohnort = s.get("gps_adresse", "")
-    with st.expander(label + " · 5 km", icon=":material/location_on:"):
+    with st.container(key="location_sync",gap=None):
+        write_location()
+    with st.expander(
+        label + f" · {RADIUS} km", key="location_panel", icon=":material/location_on:"
+    ):
         st.text_input(
             "Adresse, PLZ oder Stadt",
             key="wohnort",
@@ -5074,27 +5231,29 @@ def standortwahl(db):
             on_change=adresse_speichern,
         )
         st.caption(
-            "Standort nur für diese Sitzung. Bei GPS-Freigabe erhält Nominatim die Koordinaten zur Adresssuche, Overpass (overpass-api.de, bei Ausfall overpass.private.coffee) den gerundeten Suchpunkt. Für Prospekte wird der Ortsname übermittelt. Ausgewählte Städte und PLZ funktionieren offline."
+            "Letzter Standort und eigene Adresse bleiben in diesem Browser gespeichert. Bei GPS-Freigabe erhält Nominatim die Koordinaten zur Adresssuche, Overpass (overpass-api.de, bei Ausfall overpass.private.coffee) den gerundeten Suchpunkt. Für Prospekte wird der Ortsname übermittelt. Ausgewählte Städte und PLZ funktionieren offline."
         )
         gps = st.components.v2.component(
             "preisradar_gps",
             js=GPS_JS,
-            html='<button type="button">Aktuellen Handy-Standort (GPS) verwenden</button>',
+            html='<button type="button">Aktuellen Standort verwenden</button>',
             css="""button {background:#004535;color:#fff;font:800 16px sans-serif;
                 border:0;border-radius:12px;width:100%;min-height:46px;padding:10px;cursor:pointer}""",
         )
         event = gps(
             key="gps",
-            data={"auto": False, "token": s.gps_token},
+            data={"auto": False, "token": s.gps_token, "limit": GPS_LIMIT},
             on_ort_change=lambda: None,
         ).ort
         if gps_result(event, False):
             st.rerun()
-        if "gps_punkt" in s:
+        if "gps_punkt" in s or s.wohnort != adresse_text:
             st.button(
                 "Adresse verwenden · " + adresse_text,
                 on_click=gespeicherten_ort_aktivieren,
             )
+        if s.get("has_manual") or "gps_punkt" in s:
+            st.button("Gespeicherte Standorte löschen", on_click=forget_location)
     if s.get("ortfehler"):
         st.caption(s.ortfehler)
     return s.get("gps_punkt", punkt)
@@ -5195,6 +5354,8 @@ def legal_footer():
         )
         st.markdown("**Standort und Karten**")
         st.write(
+            "Preisradar merkt sich die letzte manuelle Adresse und gegebenenfalls den letzten GPS-Standort mit Koordinaten und Suchradius im lokalen Browserspeicher (LocalStorage). "
+            "Beim Öffnen werden die Angaben an diese App übertragen. Wer dasselbe Browserprofil nutzt, kann sie sehen. Du kannst sie im Standortbereich löschen. "
             "Nach deiner Browserfreigabe verwendet Preisradar den Gerätestandort für die Filialsuche im Umkreis von 5 km. "
             "Du kannst die Freigabe im Browser widerrufen oder eine Adresse eingeben. "
             "Nominatim von OpenStreetMap erhält für die Adresssuche den eingegebenen Ort oder die auf fünf Nachkommastellen gerundeten Koordinaten. "
@@ -5321,7 +5482,8 @@ def main(db):
 <img alt="" class="pr-art" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGNsYXNzPSJwci1hcnQiIHZpZXdCb3g9IjAgMCAyNDAgMjEwIiBhcmlhLWhpZGRlbj0idHJ1ZSI+CjxjaXJjbGUgY3g9IjEyMiIgY3k9IjEwNiIgcj0iOTAiIGZpbGw9IiNmOWVhYmMiLz4KPGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmOWU2IiBzdHJva2Utd2lkdGg9IjIiPjxjaXJjbGUgY3g9IjEyMiIgY3k9IjEwNiIgcj0iNjkiLz48Y2lyY2xlIGN4PSIxMjIiIGN5PSIxMDYiIHI9IjgxIi8+PC9nPgo8ZWxsaXBzZSBjeD0iMTIzIiBjeT0iMTg3IiByeD0iOTAiIHJ5PSIxMCIgZmlsbD0iIzFiNjI0MCIgb3BhY2l0eT0iLjEzIi8+CjxnIHRyYW5zZm9ybT0icm90YXRlKC0yMyA4MCAxMTApIj48cmVjdCB4PSI1NyIgeT0iMTIiIHdpZHRoPSIzNiIgaGVpZ2h0PSIxMzIiIHJ4PSIxOCIgZmlsbD0iI2NjNzkyZSIvPjxyZWN0IHg9IjU3IiB5PSIxMiIgd2lkdGg9IjMxIiBoZWlnaHQ9IjEyOSIgcng9IjE1IiBmaWxsPSIjZjdhZDQzIi8+PHBhdGggZD0iTTYwIDQyTDc4IDMyTTYwIDY0TDc5IDU0TTYwIDg2TDc5IDc2IiBzdHJva2U9IiNmZmUwYTIiIHN0cm9rZS13aWR0aD0iNyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9nPgo8ZyB0cmFuc2Zvcm09InJvdGF0ZSgxMiAxNDcgODApIj48cGF0aCBkPSJNMTIxIDYxTDEzNCA0MEgxNjhMMTgxIDYxVjEzOEgxMjFaIiBmaWxsPSIjZmZmZGYzIi8+PHBhdGggZD0iTTE1NSA2MUwxNjggNDBMMTgxIDYxVjEzOEgxNTVaIiBmaWxsPSIjYThkN2NlIi8+PHBhdGggZD0iTTEzMiA0MFYzMUgxNjlWNDBaIiBmaWxsPSIjMjQ2OThiIi8+PHBhdGggZD0iTTEyMSA3MEgxNTVWMTAySDEyMVoiIGZpbGw9IiM0OThjYTkiLz48cGF0aCBkPSJNMTM3IDc0UTEyMCA5NCAxMzcgOTVRMTU0IDk0IDEzNyA3NCIgZmlsbD0id2hpdGUiLz48L2c+CjxwYXRoIGQ9Ik0xNTcgMTI4UTE0OSA2MyAyMTcgNTBRMjI0IDEwNCAxNTcgMTI4IiBmaWxsPSIjMjY3NjRkIi8+PHBhdGggZD0iTTE2MCAxMjFMMjA2IDY2IiBzdHJva2U9IiM5Y2M1N2MiIHN0cm9rZS13aWR0aD0iMyIvPjxwYXRoIGQ9Ik0xNjYgMTIyUTE5MiA3NyAyMjYgOTJRMjExIDEyNSAxNjYgMTIyIiBmaWxsPSIjODNiOTRhIi8+CjxjaXJjbGUgY3g9IjEwMyIgY3k9Ijk1IiByPSIyNiIgZmlsbD0iI2VmNjA0MSIvPjxwYXRoIGQ9Ik0xMDMgNzRRMTAxIDU2IDg1IDU3UTg4IDczIDEwMyA3NE0xMDMgNzRRMTEwIDU0IDEyNSA2M1ExMTYgNzYgMTAzIDc0IiBmaWxsPSIjMTA1MTNiIi8+CjxwYXRoIGQ9Ik00OCAxMDJIMTk1TDE3OCAxODRRMTc1IDE5MCAxNjcgMTkwSDc3UTY3IDE5MCA2NSAxODFaIiBmaWxsPSIjMTI2YzQ4Ii8+PHBhdGggZD0iTTQ4IDEwMkgxNjNMMTUxIDE5MEg3NVE2NyAxOTAgNjUgMTgxWiIgZmlsbD0iIzIxOTI1ZSIvPgo8cmVjdCB4PSI0MyIgeT0iMTAxIiB3aWR0aD0iMTU3IiBoZWlnaHQ9IjEzIiByeD0iNiIgZmlsbD0iIzBjNTEzOSIvPgo8cGF0aCBkPSJNNzUgMTEwUTc1IDE2OCAxMDYgMTY4VDEzNyAxMTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZTZhYSIgc3Ryb2tlLXdpZHRoPSI4IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KPGNpcmNsZSBjeD0iMTc3IiBjeT0iMTQ4IiByPSIyNiIgZmlsbD0iI2ZmYjUzNCIgc3Ryb2tlPSIjZmZmM2NmIiBzdHJva2Utd2lkdGg9IjQiLz48cGF0aCBkPSJNMTY5IDE1NkwxODUgMTQwTTE2OSAxNDFoLjFNMTg1IDE1NWguMSIgc3Ryb2tlPSIjODA0MjEzIiBzdHJva2Utd2lkdGg9IjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8cGF0aCBkPSJNMjcgOTJsMyA5IDkgMy05IDMtMyA5LTMtOS05LTMgOS0zWk0xOTYgMThsMyA4IDggMy04IDMtMyA4LTMtOC04LTMgOC0zWiIgZmlsbD0iI2VmYTIxZCIvPgo8L3N2Zz4="></div>
 """)
         branding()
-        gps_start()
+        with st.container(key="location_init",gap=None):
+            gps_start()
         start = standortwahl(db)
     # Auch während der Schnellwahl sollen Häkchen der ursprünglichen Liste erhalten bleiben.
     for saved_key in list(st.session_state):
