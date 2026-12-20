@@ -2962,7 +2962,7 @@ def filialfortschritt(start):
     st.caption("Filialen werden im Hintergrund aktualisiert …")
 
 
-def resolve(text, exakt=True):
+def resolve(text, exakt=True, *, online_tried=False):
     text = text.strip()
     if not text:
         raise ValueError("Bitte Adresse, Stadt oder PLZ eingeben.")
@@ -2981,7 +2981,7 @@ def resolve(text, exakt=True):
     if text in codes:
         city, y, x = codes[text]
         return (y, x), city
-    if exakt:
+    if exakt and not online_tried:
         try:
             return locate(text)
         except (
@@ -4868,11 +4868,18 @@ def filter_gewaehlt():
 def adresse_speichern():
     s = st.session_state
     text = s.wohnort.strip()
-    # Eine Änderung der Online-Suchoption allein soll GPS nicht überschreiben.
-    if "gps_punkt" in s and text == s.get("gps_adresse", ""):
-        return
     try:
-        punkt, s.manual_city = resolve(text, s.exakt)
+        if not text:
+            raise ValueError("Bitte Adresse, PLZ oder Stadt eingeben.")
+        if s.exakt:
+            try:
+                punkt, city = locate(text)
+            except (requests.RequestException, ValueError, TypeError, KeyError, AttributeError):
+                # Lokale Ortsdaten und Kölner Straßenverzeichnis bleiben verfügbar.
+                punkt, city = resolve(text, True, online_tried=True)
+        else:
+            punkt, city = resolve(text, False)
+        s.manual_city = city
         s.standort_aktiv = (text, punkt, s.exakt)
         gps_reset()
         s.wohnort = text
@@ -5031,7 +5038,7 @@ export default function({parentElement, data, setTriggerValue, setStateValue}) {
             state.active = null;
             if (button) {
                 button.disabled = false;
-                button.textContent = "Aktuellen Standort verwenden";
+                button.textContent = "Oder GPS-Standort verwenden";
             }
             (auto ? setStateValue : setTriggerValue)("ort", {token, point, accuracy});
         };
@@ -5219,24 +5226,27 @@ def standortwahl(db):
     with st.expander(
         label + f" · {RADIUS} km", key="location_panel", icon=":material/location_on:"
     ):
-        st.text_input(
-            "Adresse, PLZ oder Stadt",
-            key="wohnort",
-            placeholder="z. B. Marienplatz, München",
-            on_change=adresse_speichern,
-        )
-        st.checkbox(
-            "Deutschlandweit online suchen (Nominatim)",
-            key="exakt",
-            on_change=adresse_speichern,
-        )
+        with st.form("adresse_form", enter_to_submit=True, border=False):
+            st.text_input(
+                "Adresse, PLZ oder Stadt",
+                key="wohnort",
+                placeholder="z. B. Marienplatz, München",
+                max_chars=512,
+            )
+            st.form_submit_button(
+                "Adresse übernehmen",
+                type="primary",
+                width="stretch",
+                on_click=adresse_speichern,
+            )
+            st.checkbox("Deutschlandweit online suchen (Nominatim)", key="exakt")
         st.caption(
             "Letzter Standort und eigene Adresse bleiben in diesem Browser gespeichert. Bei GPS-Freigabe erhält Nominatim die Koordinaten zur Adresssuche, Overpass (overpass-api.de, bei Ausfall overpass.private.coffee) den gerundeten Suchpunkt. Für Prospekte wird der Ortsname übermittelt. Ausgewählte Städte und PLZ funktionieren offline."
         )
         gps = st.components.v2.component(
             "preisradar_gps",
             js=GPS_JS,
-            html='<button type="button">Aktuellen Standort verwenden</button>',
+            html='<button type="button">Oder GPS-Standort verwenden</button>',
             css="""button {background:#004535;color:#fff;font:800 16px sans-serif;
                 border:0;border-radius:12px;width:100%;min-height:46px;padding:10px;cursor:pointer}""",
         )
