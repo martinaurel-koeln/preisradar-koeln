@@ -1380,7 +1380,7 @@ Mantel,Mäntel,Wintermantel,Wintermäntel,Trenchcoat,Trenchcoats|1 Stück|2999 3
 Socken,Socke,Strümpfe,Strumpf,Sportsocken,Sneakersocken,Tennissocken|3 Paar|349 499 699 999 1299
 T-Shirt,T-Shirts,Tshirt,Tshirts,T Shirt,T Shirts,Shirts,Shirt,Basicshirt,Basicshirts|1 Stück|399 599 799 1299 1999
 Shorts,Short,Bermudas,Bermuda,kurze Hose,kurze Hosen,Jeansshorts|1 Stück|799 999 1499 2299 2999
-Pullover,Pulli,Pullis,Strickpullover,Strickpulli,Strickpullis,Strick Pullover|1 Stück|1299 1699 1999 2999 4999
+Pullover,Pullovern,Pulli,Pullis,Strickpullover,Strickpulli,Strickpullis,Strick Pullover,Rollkragenpullover,Rollkragenpullovern,Rollkragenpulli,Rollkragenpullis,Rollkragen Pullover,Rollkragen Pulli,Rolli,Rollis,Turtleneck,Turtlenecks|1 Stück|1299 1699 1999 2999 4999
 Hoodie,Hoodies,Kapuzenpullover,Kapuzensweatshirt,Hoody|1 Stück|1299 1999 2499 3499 4999
 Sweatshirt,Sweatshirts,Sweater,Sweat Shirt|1 Stück|999 1499 1999 2999 3999
 Unterwäsche,Unterhose,Unterhosen,Slips,Slip,Unterhemd,Unterhemden|2er-Pack|499 699 999 1299 1799
@@ -1530,6 +1530,7 @@ for feature, forms in {
     "kunstleder": "kunstleder lederoptik lederimitat lederlook lederersatz",
     "strick": "strick feinstrick grobstrick gestrickt gestrickte gestrickter gestrickten gestricktes gestricktem knit knitwear cardigan cardigans",
     "oversize": "oversize oversized oversizefit",
+    "rollkragen": "rollkragen rolli rollis turtleneck turtlenecks",
     "wolle": "woll wolle wollene wollener wollenen wollenes wool",
     "baumwolle": "baumwolle baumwoll cotton",
     "leinen": "leinen linen",
@@ -1571,6 +1572,7 @@ STYLE_PREFIX = re.compile(
                 "strick",
                 "feinstrick",
                 "grobstrick",
+                "rollkragen",
                 "oversize",
                 "oversized",
                 "woll",
@@ -1604,6 +1606,8 @@ def split_style_word(word):
 @lru_cache(maxsize=4096)
 def style_parts(text):
     key = nf_key(text)
+    key = re.sub(r"\broll kragen(?=\b|pull)", "rollkragen", key)
+    key = re.sub(r"\bturtle neck\b", "turtleneck", key)
     key = re.sub(r"\b(damen|herren|kinder)(oversized?|strick|leder)\b", r"\1 \2", key)
     key = re.sub(r"\b(?:kein|ohne) (?:echtes )?leder\b", "lederfrei", key)
     key = re.sub(
@@ -1649,6 +1653,7 @@ def style_groups(text):
     # Reine Stilbegriffe sind eine Stöbersuche, keine Warenkorbposition.
     items = (group or MODE_ITEMS).copy()
     for feature, selection in (
+        ("rollkragen", {"Pullover"}),
         (
             "leder",
             FOOTWEAR
@@ -1724,6 +1729,21 @@ def nf_targets(text):
     return NF_BROAD.get(nf_key(text)) or (
         {k} if (k := nf_item(text)) else style_groups(text)
     )
+
+
+def mode_targets(text):
+    """Erkannte Kleidung und Schuhe haben Vorrang vor den Alltagsartikeln."""
+    items = nf_targets(text)
+    return items if items <= MODE_ITEMS else frozenset()
+
+
+def mode_prices(item):
+    # Discounter nur bei einem tatsächlichen Angebot berücksichtigen.
+    return {
+        chain: cents
+        for chain, cents in STANDARD_PREISE[item]["cent"].items()
+        if chain in FASHION_RULES
+    }
 
 
 @lru_cache(maxsize=2048)
@@ -3384,7 +3404,7 @@ def pantry_targets(text):
 
 
 def pantry_match(query, name, amount=""):
-    if (items := nf_targets(query)) and items <= MODE_ITEMS:
+    if mode_targets(query):
         return None
     wanted = pantry_targets(query)
     key, core, attrs = food_words(query)
@@ -3461,6 +3481,8 @@ def category(text):
 
 
 def targets(q):
+    if items := mode_targets(q):
+        return items
     if items := pantry_targets(q):
         return set(items)
     if normal(q) == "vorrat":
@@ -3480,7 +3502,7 @@ def targets(q):
 
 
 def matches(q, name, k):
-    if (items := nf_targets(q)) and items <= MODE_ITEMS:
+    if mode_targets(q):
         return nf_match(q, name)
     if (answer := pantry_match(q, name)) is not None:
         return answer
@@ -5827,6 +5849,8 @@ def standard_cards(
 
 
 def passt(wort, a):
+    if mode_targets(wort):
+        return nf_match(wort, a["produkt"])
     if (answer := pantry_match(wort, a["produkt"], a["menge"])) is not None:
         return answer
     match = nf_match(
@@ -6019,6 +6043,8 @@ OTHER_RANGES = {
 
 
 def similar_group(query):
+    if mode_targets(query):
+        return "Mode"
     key, core, attrs = food_words(query)
     if item := pantry_product(query):
         return PANTRY[item]
@@ -6034,6 +6060,14 @@ def similar_group(query):
 
 def model_ranges(query):
     group = similar_group(query)
+    if group == "Mode":
+        by_chain = {}
+        for item in mode_targets(query):
+            for chain, cents in mode_prices(item).items():
+                by_chain.setdefault(chain, []).append(cents)
+        return group, {
+            chain: (min(values), max(values)) for chain, values in by_chain.items()
+        }
     if group in OTHER_RANGES:
         return group, {
             c: span
@@ -6269,41 +6303,55 @@ def einkauf(db, heute, start, liste, filterwahl):
         angebote = [
             (a, d) for a, d in treffer if a["art"] in (WOCHE, AKTION, "Kurzaktion")
         ]
-        food = pantry_targets(wort)
-        if normal(wort) == "vorrat":
-            food = frozenset(PANTRY)
-        if not food and not treffer and (base := category(wort)) in PANTRY:
-            food = frozenset({base})
-        if food:
-            for title in sorted(food):
-                offered = [a for a, _ in angebote if a["gruppe"] == title]
-                if not offered or (
-                    title in refs
-                    and all(
-                        a["grund"] is not None and a["grund"] > refs[title][0]
-                        for a in offered
-                    )
-                ):
-                    link_term = typed if len(food) == 1 else title
-                    if len(food) > 1 and food_words(wort)[2]:
-                        link_term = title + " " + " ".join(sorted(food_words(wort)[2]))
-                    suggestions[link_term, title] = None
-            if not treffer and normal(wort) != "vorrat":
-                continue
-        nf = nf_targets(wort)
-        if nf and nf <= MODE_ITEMS:
-            mode_queries.update(nf & MODE_ITEMS)
-            if not angebote and style_parts(wort)[1]:
-                for item in nf:
-                    style_searches.setdefault(item, []).append(typed)
-            if nf <= MODE_ITEMS and len(nf) > 1 and angebote:
+        # Die Modeentscheidung gilt für die komplette Suchzeile, auch wenn
+        # es lokal weder ein passendes Angebot noch eine bekannte Kette gibt.
+        mode = mode_targets(wort)
+        food = frozenset()
+        if mode:
+            mode_queries.update(mode)
+            if angebote and len(mode) > 1:
                 mode_deals.update({a["id"]: (a, d) for a, d in angebote})
                 continue
-        if nf and not angebote:
-            for product in sorted(nf):
-                standard[product] = STANDARD_PREISE[product]
-            if not treffer:
-                continue
+            if not angebote:
+                for item in sorted(mode):
+                    standard[item] = {
+                        **STANDARD_PREISE[item],
+                        "cent": mode_prices(item),
+                    }
+                    if style_parts(wort)[1]:
+                        style_searches.setdefault(item, []).append(typed)
+                if not treffer:
+                    continue
+        else:
+            food = pantry_targets(wort)
+            if normal(wort) == "vorrat":
+                food = frozenset(PANTRY)
+            if not food and not treffer and (base := category(wort)) in PANTRY:
+                food = frozenset({base})
+            if food:
+                for title in sorted(food):
+                    offered = [a for a, _ in angebote if a["gruppe"] == title]
+                    if not offered or (
+                        title in refs
+                        and all(
+                            a["grund"] is not None and a["grund"] > refs[title][0]
+                            for a in offered
+                        )
+                    ):
+                        link_term = typed if len(food) == 1 else title
+                        if len(food) > 1 and food_words(wort)[2]:
+                            link_term = (
+                                title + " " + " ".join(sorted(food_words(wort)[2]))
+                            )
+                        suggestions[link_term, title] = None
+                if not treffer and normal(wort) != "vorrat":
+                    continue
+            nf = nf_targets(wort)
+            if nf and not angebote:
+                for product in sorted(nf):
+                    standard[product] = STANDARD_PREISE[product]
+                if not treffer:
+                    continue
         if angebote:
             treffer = angebote
         elif (item := standard_key(wort)) and basis(wort) in (
@@ -6452,20 +6500,13 @@ def einkauf(db, heute, start, liste, filterwahl):
             for k in standard
             if k in MODE_ITEMS and not chains.intersection(standard[k]["cent"])
         ]
-        for k in missing:
-            del standard[k]
         if missing:
-            if style_searches:
-                st.caption(
-                    "Für diese Artikel fehlt ein Richtpreis mit Filialbezug. Die folgenden Spannen gelten überregional für die Artikelgruppe."
-                )
-                for item in missing:
-                    cents = STANDARD_PREISE[item]["cent"].values()
-                    st.caption(f"{item} · {euro(min(cents))} – {euro(max(cents))}")
-            else:
-                st.info(
-                    "Für einige Modeartikel fehlen Filialen mit Richtpreisen im Umkreis."
-                )
+            st.caption(
+                "Für diese Artikel fehlt ein Richtpreis mit Filialbezug. Die folgenden Spannen gelten überregional für die Artikelgruppe."
+            )
+            for item in missing:
+                cents = standard.pop(item)["cent"].values()
+                st.caption(f"{item} · {euro(min(cents))} – {euro(max(cents))}")
     if len(standard) > 3:
         if standard.keys() & MODE_ITEMS:
             st.caption("Standardmarke / Richtpreis – aktuell kein Sonderangebot")
@@ -6607,7 +6648,7 @@ def einkauf(db, heute, start, liste, filterwahl):
         local_fashion(start)
     for wort in fehlend:
         query = original[wort]
-        if normal(query):
+        if normal(query) and not mode_targets(query):
             suggestions[query, None] = None
     estimated_products(start, suggestions, choices)
 
