@@ -23,7 +23,7 @@ from contextlib import closing
 from datetime import date, timedelta
 from html import escape, unescape
 from pathlib import Path
-from urllib.parse import parse_qsl, urlencode, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 from urllib.request import urlopen
 
 import streamlit as st
@@ -33,6 +33,9 @@ from pypdf import PdfReader
 # Amazon-Suche z. B. https://www.amazon.de/s?tag=DEINE-ID-21
 AMAZON_PARTNER_URL = ""
 AWIN_PARTNER_URL = ""
+UBER_PARTNER_URL = ""
+# HTTPS-Partnerlink. Optional {uber_url} für das kodierte Fahrtziel
+# oder {lat}, {lon}, {name} nach Vorgabe des Partnerprogramms.
 
 DB = Path(__file__).with_name("preise.db")
 RADIUS = 5
@@ -1769,6 +1772,7 @@ def tea_prices(db, requested, packs, start, today, active):
                     + f" · {euro(cent * 1000 / grams)}/kg · {age}[Wolt · {when:%d.%m.%Y}]({TEA_SITE + path})"
                 )
                 tea_routes(start, y, x)
+                st.html(uber_button(chain, street, y, x))
     kinds = sorted(requested & packs.keys())
     if not kinds:
         return
@@ -1812,6 +1816,7 @@ def tea_prices(db, requested, packs, start, today, active):
                         f" · {euro(price * 1000 / grams)}/kg · [Packungsgröße]({url})"
                     )
                 st.caption(f"{detail} · {src} {day or ''}")
+                st.html(uber_button(chain, ziel[0], *ziel[2:]))
 
 
 def tea_routes(start, lat, lon):
@@ -2607,6 +2612,7 @@ def fresh_cards(requested, local, offers, start):
                 st.caption(
                     f"{a['produkt']} · {shop_street(a['markt'], a['strasse'], a['lat'], a['lon'])}, {a['plz']} · {d:.1f} km · {a['hinweis']}"
                 )
+                st.html(uber_offer(a))
             if not options:
                 st.caption("Keine passende Filiale mit Richtwert im Umkreis.")
                 continue
@@ -2614,6 +2620,7 @@ def fresh_cards(requested, local, offers, start):
                 best = next((r for r in options if bool(r[4]) == sb), None)
                 if best:
                     fresh_line(best)
+                    st.html(uber_button(best[2], best[-1][0], *best[-1][2:]))
             if not any(a["art"] in (WOCHE, AKTION, "Kurzaktion") for a, _ in actual):
                 for kind, grams in sorted({(r[3], r[5]) for r in options}):
                     prices = {
@@ -2634,6 +2641,7 @@ def fresh_cards(requested, local, offers, start):
                 for r in options:
                     fresh_line(r)
                     tea_routes(start, *r[-1][2:])
+                    st.html(uber_button(r[2], r[-1][0], *r[-1][2:]))
 
 
 @lru_cache(maxsize=8192)
@@ -3113,7 +3121,7 @@ def tipp(k, options, start):
                     st.html(f"""<div class="pr-card"><div class="pr-row">{shop_badge(chain)}<small>{escape(brand)}</small></div>
                     <div class="pr-row"><b>{size}</b><strong>{value}</strong></div>
                     <small>{unit_label(rate, PRODUCTS[k][1])} · {escape(source or "Richtwert")} {escape(stamp or "")}</small>
-                    <small>📍 {escape(shop_street(chain, target[0], *target[2:]))}, {escape(target[1])} · {str(round(d, 1)).replace(".", ",")} km</small></div>""")
+                    <small>📍 {escape(shop_street(chain, target[0], *target[2:]))}, {escape(target[1])} · {str(round(d, 1)).replace(".", ",")} km</small>{uber_button(chain, target[0], *target[2:])}</div>""")
 
 
 def unit_label(rate, unit):
@@ -3140,6 +3148,7 @@ def reference_card(
         <div>📍 {str(round(dist, 1)).replace(".", ",")} km · {escape(shop_street(chain, target[0], *target[2:]))}, {escape(target[1])}</div>
         <small>{escape(source or "Richtwert")} {escape(stamp or "")} · nicht in der Summe</small></section>""")
         tea_routes(start, *target[2:])
+        st.html(uber_button(chain, target[0], *target[2:]))
 
 
 def shop_street(chain, street, lat, lon):
@@ -3195,6 +3204,7 @@ def umkreis(start):
             punkt = dict(lat=s[3], lon=s[4])
             st.html(f"""<div class="wege"><a href="{route(start, punkt, "transit")}" target="_blank" rel="noopener noreferrer">🚆 Bus &amp; Bahn</a>
             <a href="{route(start, punkt, "walking")}" target="_blank" rel="noopener noreferrer">📍 Fuß / Auto</a></div>""")
+            st.html(uber_button(s[0], s[1], s[3], s[4]))
         else:
             st.info(
                 "Filialsuche läuft …"
@@ -3623,6 +3633,65 @@ def haversine(start, ziel):
         + math.cos(a) * math.cos(c) * math.sin((d - b) / 2) ** 2
     )
     return 12742.0176 * math.asin(math.sqrt(min(1, h)))
+
+
+def uber_url(name, lat, lon):
+    """Übermittelt nur das Marktziel. Den Abholort ermittelt Uber selbst."""
+    if not (
+        all(type(v) in (float, int) and math.isfinite(v) for v in (lat, lon))
+        and -90 <= lat <= 90
+        and -180 <= lon <= 180
+    ):
+        return "", False
+    params = {
+        "action": "setPickup",
+        "pickup": "my_location",
+        "dropoff[latitude]": str(lat),
+        "dropoff[longitude]": str(lon),
+        "dropoff[nickname]": name,
+    }
+    query = urlencode(params, quote_via=quote, safe="")
+    direct = "https://m.uber.com/ul/?" + query
+    template = partner_link(UBER_PARTNER_URL)
+    if not template:
+        return direct, False
+    parts = urlsplit(template)
+    if parts.hostname == "m.uber.com" and parts.path.rstrip("/") == "/ul":
+        extra = [
+            (k, v)
+            for k, v in parse_qsl(parts.query, keep_blank_values=True)
+            if k not in params and not k.startswith(("pickup[", "dropoff["))
+        ]
+        return parts._replace(
+            query=urlencode([*extra, *params.items()], quote_via=quote)
+        ).geturl(), True
+    # Signierte Links ohne vereinbarte Platzhalter unverändert lassen.
+    values = {"uber_url": direct, "lat": str(lat), "lon": str(lon), "name": name}
+    url = re.sub(
+        r"\{(uber_url|lat|lon|name)\}", lambda m: quote(values[m[1]], safe=""), template
+    )
+    if not partner_link(url) or urlsplit(url).netloc != parts.netloc:
+        return direct, False
+    return url, True
+
+
+def uber_button(chain, street, lat, lon):
+    name = (
+        st.session_state.get("shop_names", {}).get((chain, street, lat, lon)) or chain
+    )
+    url, affiliate = uber_url(name, lat, lon)
+    if not url:
+        return ""
+    label = "Anzeige / Affiliate-Link" if affiliate else "Anzeige · Uber"
+    return (
+        f'<div class="pr-uber"><small>{label}</small>'
+        f'<a href="{escape(url, quote=True)}" target="_blank" rel="noopener noreferrer sponsored nofollow" '
+        f'title="{escape(name, quote=True)}">🚕 Mit Uber hinfahren</a></div>'
+    )
+
+
+def uber_offer(offer):
+    return uber_button(offer["markt"], offer["strasse"], offer["lat"], offer["lon"])
 
 
 def route(start, markt, modus):
@@ -4704,6 +4773,7 @@ def karte(a, km, start, key, diff=None):
             🚆 Bus &amp; Bahn</a>
           <a href="{route(start, a, "walking")}" target="_blank" rel="noopener noreferrer">
             📍 Fuß / Auto</a></div>""")
+        st.html(uber_offer(a))
 
 
 def naechste(start, city=None):
@@ -4832,7 +4902,7 @@ def standard_cards(start, title, size, prices, *, direct=False, nonfood=False):
             html.append(
                 f'<section class="pr-card"><div class="pr-row">{shop_badge(chain)}<strong>{euro(cents)}</strong></div>'
                 f"{note}<small>{escape(size)} · {escape(shop_street(chain, street, y, x))}, {escape(city)}</small>"
-                f'<small>📍 {km} km Luftlinie · <a href="{url}" target="_blank" rel="noopener noreferrer">Fußweg</a></small></section>'
+                f'<small>📍 {km} km Luftlinie · <a href="{url}" target="_blank" rel="noopener noreferrer">Fußweg</a></small>{uber_button(chain, street, y, x)}</section>'
             )
         st.html("".join(html))
     return True
@@ -5160,6 +5230,7 @@ def einkauf(db, heute, start, liste, filterwahl):
                         st.caption(
                             f"{shop_street(item['markt'], item['strasse'], item['lat'], item['lon'])}, {item['plz']} · {dist:.1f} km Luftlinie"
                         )
+                    st.html(uber_offer(item))
                     if item["warnung"]:
                         st.warning(item["warnung"])
     if len(requested) == 1:
@@ -5792,6 +5863,20 @@ def legal_footer():
             "Bei der Amazon-Suche wird der angezeigte Suchbegriff übermittelt. Bei mehreren Artikeln ist das die erste ausgefüllte Zeile. "
             "Die Anbieter können Cookies oder ähnliche Verfahren zur Zuordnung einsetzen."
         )
+        st.markdown("**Fahrten mit Uber**")
+        st.write(
+            "Wenn du auf „🚕 Mit Uber hinfahren“ klickst, öffnest du eine externe Seite oder die App von Uber (Uber Technologies Inc. / Uber B.V.). "
+            "Der direkte Link übermittelt den Namen und die Zielkoordinaten des gewählten Marktes. Deinen genauen Abholort gibt Preisradar dabei nicht weiter. "
+            "Uber kann abhängig von deinen Geräteeinstellungen deinen Standort selbst ermitteln."
+        )
+        st.write(
+            "Links mit „Anzeige / Affiliate-Link“ können über einen Werbepartner führen. "
+            "Dieser kann deine IP-Adresse, die Partnerkennung und bei einem Link mit Fahrtziel auch die Zieldaten erhalten. "
+            "Bei einer qualifizierten Fahrt kann ich eine Provision erhalten. Bei Partnerlinks ohne Zielangabe wählst du den Markt in Uber selbst aus."
+        )
+        st.markdown(
+            "[Datenschutz bei Uber](https://www.uber.com/legal/de/document/?name=privacy-notice&country=germany&lang=de)"
+        )
         st.markdown("**Standort und Karten**")
         st.write(
             "Preisradar merkt sich die letzte manuelle Adresse und gegebenenfalls den letzten GPS-Standort mit Koordinaten und Suchradius im lokalen Browserspeicher (LocalStorage). "
@@ -5878,6 +5963,11 @@ def main(db):
 .pr-card a{color:#0f6945}
 .pr-card mark{background:#fff1cf;color:#804201;padding:3px 6px;border-radius:6px}
 .summe{background:#e7f7e9;color:#0f5132;font-size:1.1rem;font-weight:750;text-align:center;border-radius:12px;padding:14px}
+.pr-uber{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;margin-top:6px}
+.stMain .pr-uber small{font-size:.77rem;color:#59665f}
+.stMain .pr-uber a,.stMain .pr-uber a:visited{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:7px 12px;border:1px solid #e7dfcf;border-radius:14px;background:#faf7ef;color:#304638;font-size:.9rem;font-weight:650;text-decoration:none}
+.stMain .pr-uber a:hover,.stMain .pr-uber a:focus-visible{background:#f4ead5;border-color:#c69b50}
+@media(max-width:480px){.pr-uber a{width:100%}}
 .wege{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .wege a,.wege a:visited{display:grid;place-items:center;text-align:center;padding:8px;font-size:.9rem;font-weight:700;color:#0f5132;text-decoration:none}
 .wege a:first-child{background:#eaf1f8;color:#16416a;border-color:#dbe7f3}
