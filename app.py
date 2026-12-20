@@ -1,4 +1,3 @@
-
 from uuid import uuid4
 from threading import Thread
 from statistics import median
@@ -1375,9 +1374,9 @@ MODE_LABELS = {
 MODE_LABELS["ALDI NORD"] = MODE_LABELS["ALDI SÜD"] = MODE_LABELS["ALDI"]
 MODE_DATA = """Hose,Hosen,Stoffhose,Stoffhosen,Chino,Chinos|1 Stück|1299 1999 2499 3999 4999
 Jeans,Jeanshose,Jeanshosen,Jeans Hose,Jeans Hosen,Denim Jeans|1 Stück|1499 1999 2999 3999 5999
-Jacke,Jacken,Übergangsjacke,Übergangsjacken,Steppjacke,Steppjacken,Regenjacke,Regenjacken|1 Stück|1999 2999 3999 5999 7999
+Jacke,Jacken,Übergangsjacke,Übergangsjacken,Steppjacke,Steppjacken,Regenjacke,Regenjacken,Cardigan,Cardigans,Blazer,Jeansjacke,Jeansjacken,Bomberjacke,Bomberjacken|1 Stück|1999 2999 3999 5999 7999
 Winterjacke,Winterjacken,Winter Jacke,Winter Jacken,Parka,Parkas,Daunenjacken,Daunenjacke|1 Stück|2999 3999 5999 7999 9999
-Mantel,Mäntel,Wintermantel,Wintermäntel|1 Stück|2999 3999 5999 8999 11999
+Mantel,Mäntel,Wintermantel,Wintermäntel,Trenchcoat,Trenchcoats|1 Stück|2999 3999 5999 8999 11999
 Socken,Socke,Strümpfe,Strumpf,Sportsocken,Sneakersocken,Tennissocken|3 Paar|349 499 699 999 1299
 T-Shirt,T-Shirts,Tshirt,Tshirts,T Shirt,T Shirts,Shirts,Shirt,Basicshirt,Basicshirts|1 Stück|399 599 799 1299 1999
 Shorts,Short,Bermudas,Bermuda,kurze Hose,kurze Hosen,Jeansshorts|1 Stück|799 999 1499 2299 2999
@@ -1386,9 +1385,9 @@ Hoodie,Hoodies,Kapuzenpullover,Kapuzensweatshirt,Hoody|1 Stück|1299 1999 2499 3
 Sweatshirt,Sweatshirts,Sweater,Sweat Shirt|1 Stück|999 1499 1999 2999 3999
 Unterwäsche,Unterhose,Unterhosen,Slips,Slip,Unterhemd,Unterhemden|2er-Pack|499 699 999 1299 1799
 Boxershorts,Boxershort,Boxer Shorts,Boxer,Retropants|2er-Pack|599 799 1199 1599 1999
-Schuhe,Schuh,Halbschuhe,Halbschuh,Freizeitschuhe,Freizeitschuh|1 Paar|1499 2499 3499 4999 6999
-Sneaker,Sneakers,Turnschuhe,Turnschuh,Sportschuhe,Sportschuh,Laufschuhe,Laufschuh|1 Paar|1699 2999 3999 5999 7999
-Stiefel,Stiefeletten,Winterstiefel,Boots|1 Paar|1999 3499 4999 6999 9999
+Schuhe,Schuh,Halbschuhe,Halbschuh,Freizeitschuhe,Freizeitschuh,Schuhen,Halbschuhen,Hausschuhe,Hausschuh,Schnürschuh,Schnürschuhe,Schnürschuhen,Loafer,Slipper,Pumps,Ballerina,Ballerinas,Mokassin,Mokassins,Anzugschuh,Anzugschuhe,Anzugschuhen,Businessschuh,Businessschuhe,Fußballschuh,Fußballschuhe,Wanderschuh,Wanderschuhe,Wildlederschuh,Wildlederschuhe,Oxford Schuhe,High Heels|1 Paar|1499 2499 3499 4999 6999
+Sneaker,Sneakers,Turnschuhe,Turnschuh,Sportschuhe,Sportschuh,Laufschuhe,Laufschuh,Sneakern,Turnschuhen,Sportschuhen,Laufschuhen|1 Paar|1699 2999 3999 5999 7999
+Stiefel,Stiefeln,Stiefelette,Stiefeletten,Winterstiefel,Boots,Ankle Boot,Ankle Boots,Chelsea Boot,Chelsea Boots,Schnürstiefel|1 Paar|1999 3499 4999 6999 9999
 Sandalen,Sandale,Badeschuhe,Flip Flops|1 Paar|799 1499 1999 2999 3999
 Mütze,Mützen,Beanie,Beanies,Strickmütze,Strickmützen,Wollmütze,Wollmützen|1 Stück|399 599 799 1299 1999
 Schal,Schals,Halstuch,Halstücher,Strickschal,Winterschal|1 Stück|499 799 999 1599 1999
@@ -1400,7 +1399,7 @@ Rock,Röcke,Jeansrock,Jeansröcke|1 Stück|999 1499 1999 2999 3999
 Leggings,Leggins,Sportleggings|1 Stück|599 999 1299 1999 2999
 Jogginghose,Jogginghosen,Sporthose,Sporthosen,Trainingshose,Trainingshosen|1 Stück|999 1499 1999 2999 3999
 Gürtel,Ledergürtel|1 Stück|499 799 999 1499 2499
-Tasche,Taschen,Handtasche,Handtaschen,Umhängetasche,Umhängetaschen|1 Stück|999 1499 1999 2999 4999
+Tasche,Taschen,Handtasche,Handtaschen,Umhängetasche,Umhängetaschen,Shopper,Schultertasche,Schultertaschen|1 Stück|999 1499 1999 2999 4999
 Bademode,Badehose,Badehosen,Badeanzug,Badeanzüge,Bikini,Bikinis|1 Stück|799 1299 1999 2499 3499
 Tanktop,Tanktops,Spaghettitop,Spaghettitops|1 Stück|349 499 699 999 1499"""
 MODE_ITEMS = set()
@@ -1437,6 +1436,7 @@ for line in MODE_DATA.splitlines():
 
 MODE_GROUPS = {
     "mode": MODE_ITEMS,
+    "schuhmode": FOOTWEAR,
     "kleidung": MODE_ITEMS - FOOTWEAR - ACCESSORIES,
     "bekleidung": MODE_ITEMS - FOOTWEAR - ACCESSORIES,
     "schuhe": FOOTWEAR,
@@ -1507,13 +1507,203 @@ def nf_key(text):
     return re.sub(r"\bbat{1,2}erie(n?)\b", r"batterie\1", normal(text))
 
 
+# Modesuche: Nur vor einem bekannten Kleidungsstück dürfen Wörter zerlegt
+# werden. So bleiben „Rotwein“, „Lederpflege“ und „Stricknadeln“ unberührt.
+STYLE_WORDS = {}
+for color in "braun schwarz weiss blau rot grau gruen gelb rosa pink lila violett orange tuerkis oliv creme anthrazit bordeaux".split():
+    for tone in ("", "hell", "dunkel"):
+        for ending in ("", "e", "er", "es", "en", "em"):
+            STYLE_WORDS[tone + color + ending] = tone + color
+STYLE_WORDS.update(
+    {word: "beige" for word in ("beige", "beigen", "beiger", "beiges", "beigem")}
+)
+for feature, forms in {
+    "braun": "brown",
+    "schwarz": "black",
+    "weiss": "white",
+    "grau": "grey gray",
+    "blau": "blue",
+    "dunkelblau": "navy marineblau",
+    "rot": "red",
+    "gruen": "green",
+    "leder": "leder echtleder wildleder glattleder rauleder veloursleder nappaleder rindsleder rindleder leather",
+    "kunstleder": "kunstleder lederoptik lederimitat lederlook lederersatz",
+    "strick": "strick feinstrick grobstrick gestrickt gestrickte gestrickter gestrickten gestricktes gestricktem knit knitwear cardigan cardigans",
+    "oversize": "oversize oversized oversizefit",
+    "wolle": "woll wolle wollene wollener wollenen wollenes wool",
+    "baumwolle": "baumwolle baumwoll cotton",
+    "leinen": "leinen linen",
+}.items():
+    STYLE_WORDS.update({word: feature for word in forms.split()})
+
+STYLE_AUDIENCE = {
+    "herren": "herren",
+    "mann": "herren",
+    "maenner": "herren",
+    "damen": "damen",
+    "frauen": "damen",
+    "kinder": "kinder",
+    "maedchen": "kinder",
+    "jungen": "kinder",
+    "baby": "baby",
+}
+STYLE_NOUNS = {
+    term for term, item in NF_INDEX.items() if item in MODE_ITEMS and " " not in term
+}
+STYLE_NOUNS.update(MODE_GROUPS)
+STYLE_PREFIX = re.compile(
+    "(?:"
+    + "|".join(
+        sorted(
+            set(STYLE_AUDIENCE)
+            | {
+                "sport",
+                "leder",
+                "echtleder",
+                "kunstleder",
+                "wildleder",
+                "glattleder",
+                "rauleder",
+                "veloursleder",
+                "nappaleder",
+                "rindsleder",
+                "rindleder",
+                "strick",
+                "feinstrick",
+                "grobstrick",
+                "oversize",
+                "oversized",
+                "woll",
+                "baumwoll",
+                "leinen",
+            },
+            key=lambda word: (-len(word), word),
+        )
+    )
+    + ")"
+)
+
+
+def split_style_word(word):
+    rest = result = word
+    parts = []
+    for _ in range(4):
+        if rest in {"sportschuh", "sportschuhe", "sportschuhen"}:
+            break
+        prefix = STYLE_PREFIX.match(rest)
+        if not prefix:
+            break
+        parts.append(prefix[0])
+        rest = rest[prefix.end() :]
+        if rest in STYLE_NOUNS:
+            result = " ".join(parts + [rest])
+
+    return result
+
+
+@lru_cache(maxsize=4096)
+def style_parts(text):
+    key = nf_key(text)
+    key = re.sub(r"\b(damen|herren|kinder)(oversized?|strick|leder)\b", r"\1 \2", key)
+    key = re.sub(r"\b(?:kein|ohne) (?:echtes )?leder\b", "lederfrei", key)
+    key = re.sub(
+        r"\b(?:kunst leder|leder (?:imitat|optik|look)|lederimitat|lederoptik|lederlook|vegan(?:e|em|en|er|es)? leder|faux leather|pu leder)\b",
+        "kunstleder",
+        key,
+    )
+    key = re.sub(r"\bover size(?:d)?\b", "oversize", key)
+    key = re.sub(
+        r"\b(hell|dunkel) (braun|blau|rot|grau|gruen|gelb|rosa|lila)(e|en|er|es|em)?\b",
+        r"\1\2\3",
+        key,
+    )
+    expanded = " ".join(split_style_word(word) for word in key.split())
+    words = expanded.split()
+    features = frozenset(STYLE_WORDS[word] for word in words if word in STYLE_WORDS)
+    audience = frozenset(
+        STYLE_AUDIENCE[word] for word in words if word in STYLE_AUDIENCE
+    )
+    core = " ".join(
+        word for word in words if word not in STYLE_WORDS and word not in STYLE_AUDIENCE
+    )
+    return expanded, features, audience, core
+
+
+def style_matches(query, product):
+    _, required, audience, _ = style_parts(query)
+    _, found, offered, _ = style_parts(product)
+    if audience and offered and audience.isdisjoint(offered):
+        return False
+    # Ein dunkler Blauton erfüllt „blau“. Umgekehrt ist der Farbton unbestätigt.
+    available = found | {re.sub(r"^(?:hell|dunkel)", "", feature) for feature in found}
+    return required <= available
+
+
+def style_groups(text):
+    _, features, _, core = style_parts(text)
+    group = MODE_GROUPS.get(core)
+    if group is None and (
+        core or not features or features <= {"orange", "creme", "bordeaux"}
+    ):
+        return set()
+    # Reine Stilbegriffe sind eine Stöbersuche, keine Warenkorbposition.
+    items = (group or MODE_ITEMS).copy()
+    for feature, selection in (
+        (
+            "leder",
+            FOOTWEAR
+            | {"Gürtel", "Tasche", "Jacke", "Handschuhe", "Hose", "Rock", "Mantel"},
+        ),
+        (
+            "kunstleder",
+            FOOTWEAR | {"Gürtel", "Tasche", "Jacke", "Hose", "Rock", "Mantel"},
+        ),
+        (
+            "strick",
+            {"Pullover", "Jacke", "Schal", "Mütze", "Handschuhe", "Kleid", "Socken"},
+        ),
+        (
+            "oversize",
+            {
+                "T-Shirt",
+                "Hoodie",
+                "Pullover",
+                "Sweatshirt",
+                "Hemd",
+                "Bluse",
+                "Jacke",
+                "Mantel",
+                "Kleid",
+            },
+        ),
+    ):
+        if feature in features:
+            items.intersection_update(selection)
+    return items or group or MODE_ITEMS
+
+
+def style_title(title, description):
+    # Übernehme nur ausdrücklich ausgewiesene Varianten aus dem Webprospekt.
+    # Allgemeine Werbetexte können sich auf andere Artikel beziehen.
+    details = []
+    for field in re.finditer(
+        r"\b(?:farb(?:e|en)|obermaterial|material|schnitt|passform)\s*:\s*([^;.,\n|<>:]{1,60})(?=[;.,\n|<>]|$)",
+        description,
+        re.I,
+    ):
+        value = field[1].strip()
+        if (
+            style_parts(value)[1]
+            and value not in details
+            and not has(normal(title), normal(value))
+        ):
+            details.append(value)
+    return " · ".join([title, *details[:4]])
+
+
 @lru_cache(maxsize=4096)
 def nf_item(text):
-    key = re.sub(
-        r"\b(?:damen|herren|kinder|baby|maedchen|jungen|maenner|frauen|sport)(?=(?:hosen?|jeans|jacken?|winterjacken?|t ?shirts?|pullover|hoodies?|socken|schuhe?|sneaker|unterwaesche|muetzen?|schals?|shorts|kleider?|hemden?|sweatshirts?)\b)",
-        "",
-        nf_key(text),
-    )
+    key = style_parts(text)[0]
     for match in NF_PATTERN.finditer(key):
         alias = match[0]
         if (
@@ -1531,7 +1721,9 @@ def nf_item(text):
 
 @lru_cache(maxsize=2048)
 def nf_targets(text):
-    return NF_BROAD.get(nf_key(text)) or ({k} if (k := nf_item(text)) else set())
+    return NF_BROAD.get(nf_key(text)) or (
+        {k} if (k := nf_item(text)) else style_groups(text)
+    )
 
 
 @lru_cache(maxsize=2048)
@@ -1556,7 +1748,9 @@ def nf_match(query, product, category_text=""):
         return True
     found = nf_item(product)
     if found in MODE_ITEMS and wanted & MODE_ITEMS:
-        return any(found in MODE_RELATED.get(k, {k}) for k in wanted)
+        return any(found in MODE_RELATED.get(k, {k}) for k in wanted) and style_matches(
+            query, product
+        )
     if found in wanted:
         return True
     if key in (
@@ -3190,6 +3384,8 @@ def pantry_targets(text):
 
 
 def pantry_match(query, name, amount=""):
+    if (items := nf_targets(query)) and items <= MODE_ITEMS:
+        return None
     wanted = pantry_targets(query)
     key, core, attrs = food_words(query)
     if not wanted and (not attrs or key in DG):
@@ -3284,6 +3480,8 @@ def targets(q):
 
 
 def matches(q, name, k):
+    if (items := nf_targets(q)) and items <= MODE_ITEMS:
+        return nf_match(q, name)
     if (answer := pantry_match(q, name)) is not None:
         return answer
     if k in PANTRY and normal(q) in (
@@ -4671,6 +4869,8 @@ def abruf(
                     kat = (o.get("categories") or ["Sonstiges"])[0]
                     if item := nf_item(name):
                         kat = NF_GROUPS[item]
+                        if item in MODE_ITEMS:
+                            name = style_title(name, o.get("description") or "")
                         if menge == "k. A." or (
                             basis(menge) and basis(menge)[1] in ("kg", "l")
                         ):
@@ -5589,6 +5789,8 @@ def standard_cards(
     elif not nonfood or direct:
         st.caption("Eigenmarke / Standardpreis – aktuell kein Sonderangebot")
     label = f"{title} · {size} · {len(rows)} Kette" + ("n" if len(rows) != 1 else "")
+    if title in MODE_ITEMS and search_term and not direct:
+        label += f" · ab ca. {euro(rows[0][0])}"
     if direct:
         st.write(label)
         panel = st.container()
@@ -5606,7 +5808,13 @@ def standard_cards(
             url = route(start, dict(lat=y, lon=x), "walking")
             km = f"{distance:.2f}".replace(".", ",")
             product = nf_description(chain, title) if nonfood else f"{title} · {size}"
-            search = search_anchor(chain, search_term) if search_term else ""
+            if title in MODE_ITEMS and search_term:
+                search = "".join(
+                    f"<div>{search_anchor(chain, term if nf_item(term) else term + ' ' + title)} · {escape(term)}</div>"
+                    for term in search_term
+                )
+            else:
+                search = search_anchor(chain, search_term) if search_term else ""
             html.append(
                 f'<section class="pr-card pr-standard"><div class="pr-row">{shop_badge(chain)}<strong>{euro(cents)}</strong></div>'
                 f"<b>{escape(product)}</b>{search}"
@@ -5671,6 +5879,28 @@ STORE_SEARCH = {
     "Kaufland": ("https://www.kaufland.de/s/", "search_value"),
 }
 STORE_DOMAINS = {
+    "C&A": "c-and-a.com",
+    "H&M": "hm.com",
+    "Zara": "zara.com",
+    "Primark": "primark.com",
+    "Peek & Cloppenburg": "peek-cloppenburg.de",
+    "Takko Fashion": "takko.com",
+    "Ernsting's family": "ernstings-family.de",
+    "New Yorker": "newyorker.de",
+    "Esprit": "esprit.de",
+    "s.Oliver": "soliver.de",
+    "Mango": "mango.com",
+    "Uniqlo": "uniqlo.com",
+    "Bershka": "bershka.com",
+    "Pull&Bear": "pullandbear.com",
+    "Deichmann": "deichmann.com",
+    "Görtz": "goertz.de",
+    "SNIPES": "snipes.com",
+    "JD Sports": "jdsports.de",
+    "TK Maxx": "tkmaxx.com",
+    "KiK": "kik.de",
+    "Woolworth": "woolworth.de",
+    "Adler": "adlermode.com",
     "EDEKA": "edeka.de",
     "ALDI": "aldi.de",
     "ALDI NORD": "aldi-nord.de",
@@ -6027,6 +6257,7 @@ def einkauf(db, heute, start, liste, filterwahl):
     details = []
     mode_queries = set()
     mode_deals = {}
+    style_searches = {}
     suggestions = {}
     search_terms = {}
     original = {}
@@ -6062,6 +6293,9 @@ def einkauf(db, heute, start, liste, filterwahl):
         nf = nf_targets(wort)
         if nf and nf <= MODE_ITEMS:
             mode_queries.update(nf & MODE_ITEMS)
+            if not angebote and style_parts(wort)[1]:
+                for item in nf:
+                    style_searches.setdefault(item, []).append(typed)
             if nf <= MODE_ITEMS and len(nf) > 1 and angebote:
                 mode_deals.update({a["id"]: (a, d) for a, d in angebote})
                 continue
@@ -6203,6 +6437,14 @@ def einkauf(db, heute, start, liste, filterwahl):
                         karte(a, d, start, None)
     if mode_queries:
         mode_flyers(db, heute, start, filterwahl)
+    if style_searches:
+        terms = list(
+            dict.fromkeys(q for queries in style_searches.values() for q in queries)
+        )
+        st.html('<div class="pr-type">Mode · ' + escape(" · ".join(terms)) + "</div>")
+        st.caption(
+            "Kein aktuelles Angebot mit allen gewünschten Merkmalen gefunden. Die Richtpreise gelten für die Artikelgruppe. Farbe, Material, Schnitt und Verfügbarkeit bitte beim Händler prüfen."
+        )
     if standard.keys() & MODE_ITEMS:
         chains = set(naechste(start))
         missing = [
@@ -6213,9 +6455,17 @@ def einkauf(db, heute, start, liste, filterwahl):
         for k in missing:
             del standard[k]
         if missing:
-            st.info(
-                "Für einige Modeartikel fehlen Filialen mit Richtpreisen im Umkreis."
-            )
+            if style_searches:
+                st.caption(
+                    "Für diese Artikel fehlt ein Richtpreis mit Filialbezug. Die folgenden Spannen gelten überregional für die Artikelgruppe."
+                )
+                for item in missing:
+                    cents = STANDARD_PREISE[item]["cent"].values()
+                    st.caption(f"{item} · {euro(min(cents))} – {euro(max(cents))}")
+            else:
+                st.info(
+                    "Für einige Modeartikel fehlen Filialen mit Richtpreisen im Umkreis."
+                )
     if len(standard) > 3:
         if standard.keys() & MODE_ITEMS:
             st.caption("Standardmarke / Richtpreis – aktuell kein Sonderangebot")
@@ -6236,6 +6486,7 @@ def einkauf(db, heute, start, liste, filterwahl):
                 direct=len(standard) <= 3
                 or (query == "Schuhe" and set(standard) == FOOTWEAR),
                 nonfood=True,
+                search_term=style_searches.get(query),
             ):
                 st.info(f"{query} · Keine passende Filiale mit Richtwert im Umkreis.")
             continue
@@ -7225,4 +7476,3 @@ if __name__ == "__main__":
     with closing(sqlite3.connect(DB, timeout=15)) as db:
         db.row_factory = sqlite3.Row
         main(db)
-
