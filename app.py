@@ -378,6 +378,9 @@ MARKETS = (
         "dm",
         "Rossmann",
         "Müller",
+        "Douglas",
+        "Parfümerie Pieper",
+        "Flaconi",
     ]
 )
 LOGO = base64.b64decode(
@@ -497,11 +500,11 @@ def sports_shop(name):
 
 
 SHOP_FIELDS = ("name", "brand", "operator")
-SHOP_TYPES = "supermarket|discount|convenience|alcohol|department_store|chemist|hypermarket|variety_store|houseware|clothes|doityourself|hardware|electronics"
+SHOP_TYPES = "perfumery|cosmetics|beauty|drugstore|hairdresser|supermarket|discount|convenience|alcohol|department_store|chemist|hypermarket|variety_store|houseware|clothes|doityourself|hardware|electronics"
 SHOP_WORDS = (
     "rewe|nah[ .–—‑-]*kauf|edeka|e[ .–—‑-]*center|"
     "marktkauf|aldi|lidl|netto|penny|kaufland|hit|globus|tegut|norma|alnatura|"
-    "denn|dm|rossmann|roßmann|müller|mueller|"
+    "denn|dm|rossmann|roßmann|müller|mueller|douglas|pieper|flaconi|"
     "action|tedi|kik|kodi|woolworth|geiz|toom|obi|bauhaus|hornbach|hagebau|hellweg|media[ .-]*markt|saturn|expert|euronics"
 )
 SHOP_RULES = (
@@ -553,6 +556,39 @@ def normalize_chain(tags):
         has(f, "globus") for f in fields
     ):
         return "Globus Baumarkt"
+    if tags.get("shop") in {
+        "perfumery",
+        "cosmetics",
+        "beauty",
+        "drugstore",
+        "chemist",
+        "hairdresser",
+        "department_store",
+        "variety_store",
+        "mall",
+        "",
+    } or not tags.get("shop"):
+        for field in fields:
+            for chain, pattern in (
+                ("Douglas", r"douglas"),
+                ("Parfümerie Pieper", r"pieper"),
+                ("Flaconi", r"flaconi"),
+                ("dm", r"dm(?:drogerie)?"),
+                ("Rossmann", "rossmann"),
+                ("Müller", "mueller"),
+            ):
+                if chain in {"dm", "Rossmann", "Müller"} and tags.get("shop") not in {
+                    "drugstore",
+                    "chemist",
+                    "perfumery",
+                    "cosmetics",
+                    "beauty",
+                }:
+                    continue
+                if re.search(r"\b" + pattern + r"\b", field):
+                    return chain
+        if tags.get("shop") == "hairdresser":
+            return None
     for field in fields:
         if chain := fashion_chain(field):
             return chain
@@ -1543,6 +1579,87 @@ def seasonal(item, today):
     return item in MODE_GROUPS["sommermode"]
 
 
+# Packungsrichtwerte in Cent, in der Reihenfolge von BEAUTY_LINKS.
+BEAUTY_LINKS = {
+    "dm": "https://www.dm.de/services/unsere-apps/dm-app",
+    "Rossmann": "https://www.rossmann.de/de/angebote/m/angebote",
+    "Müller": "https://www.mueller.de/aktuelles/prospekte/",
+    "Douglas": "https://www.douglas.de/de/cp/angebote/angebote",
+    "Parfümerie Pieper": "https://www.pieper.de/sale",
+    "Flaconi": "https://www.flaconi.de/kategorie/sale/",
+}
+CARE_BRANDS = {
+    "pflege": ("Balea", "ISANA", "AVEO", "Douglas Collection"),
+    "natur": ("alverde", "Alterra", "CadeaVera", "Douglas Collection"),
+    "zahn": ("Dontodent", "Prokudent", "SensiDent"),
+    "sonne": ("SUNDANCE", "Sunozon", "Lavozon"),
+    "baby": ("babylove", "Babydream", "Beauty Baby"),
+    "waschen": ("Denkmit", "domol", "Blink"),
+    "papier": ("Sanft & Sicher", "alouette", "Soft Star"),
+    "makeup": (
+        "trend !t up",
+        "Rival loves me",
+        "Sortimentsvergleich",
+        "Douglas Collection",
+    ),
+    "duft": (
+        "Sortimentsvergleich",
+        "Sortimentsvergleich",
+        "Sortimentsvergleich",
+        "Douglas Collection",
+    ),
+}
+BEAUTY_DATA = """pflege|Shampoo,Haarshampoo,Haarwäsche,Shampoos|300 ml|85 89 95 799 1099 999
+pflege|Spülung,Haarspülung,Conditioner|200 ml|95 99 99 799 1099 999
+pflege|Duschgel,Duschbad,Duschcreme,Dusche,Dusch Gel|250 ml|65 69 75 599 899 799
+pflege|Deodorant,Deo,Deospray,Deo Spray,Deoroller,Deo Roll On,Deostick,Antitranspirant|150 ml|95 99 99 699 999 899
+pflege|Handcreme,Hand Creme|100 ml|95 99 99 499 799 699
+pflege|Bodylotion,Körperlotion,Body Lotion|250 ml|149 149 159 699 999 899
+pflege|Flüssigseife,Handseife,Seife|300 ml|85 89 95 599 899 799
+natur|Gesichtscreme,Tagescreme,Nachtcreme,Feuchtigkeitscreme,Gesichtspflege,Gesichts Creme|50 ml|345 349 299 1299 1999 1499
+natur|Gesichtsserum,Serum|30 ml|595 599 499 1499 1999 1799
+natur|Waschgel,Gesichtsreinigung,Reinigungsgel|150 ml|295 299 249 899 1299 1099
+sonne|Sonnencreme,Sonnenmilch,Sonnenschutz,Sonnenspray,Sonnen Creme|200 ml|495 499 499 1499 1999 1799
+zahn|Zahnpasta,Zahncreme,Zahn Creme,Zahn Pasta|125 ml|75 79 79
+zahn|Mundspülung,Mundwasser|500 ml|145 149 149
+waschen|Waschmittel,Vollwaschmittel,Colorwaschmittel,Feinwaschmittel,Waschpulver,Flüssigwaschmittel|20 Waschladungen|365 379 399
+waschen|Weichspüler|1 l|125 129 139
+waschen|Spülmittel,Handspülmittel,Geschirrspülmittel|500 ml|85 89 95
+papier|Toilettenpapier,Klopapier,WC Papier,Toiletten Papier,Klo Papier|8 Rollen|295 299 319
+baby|Windeln,Windel,Babywindeln,Einwegwindeln|30 Stück|545 549 569
+baby|Feuchttücher,Babyfeuchttücher|80 Stück|125 129 139
+makeup|Mascara,Wimperntusche|1 Stück|295 299 399 999 1499 1299
+makeup|Lippenstift,Lipstick|1 Stück|295 299 399 999 1499 1299
+makeup|Foundation,Makeup,Make Up|30 ml|495 499 599 1499 2499 1999
+duft|Parfüm,Parfum,Parfums,Parfüms,Duft,Düfte,Parfümerie,Parfumerie|50 ml|995 999 1299 1999 2999 2499
+duft|Eau de Parfum,Eau de Parfüm,EdP,Eau de Parfume|50 ml|1295 1299 1499 2499 3499 2999
+duft|Eau de Toilette,EdT|50 ml|795 799 999 1799 2499 1999
+duft|Herrenduft,Herrendüfte,Herrenparfum,Herrenparfüm,Herren Duft|50 ml|895 899 1199 1999 2999 2499
+duft|Damenduft,Damendüfte,Damenparfum,Damenparfüm,Damen Duft|50 ml|995 999 1299 1999 2999 2499"""
+BEAUTY = {}
+for line in BEAUTY_DATA.splitlines():
+    kind, terms, size, values = line.split("|")
+    title = terms.split(",")[0]
+    BEAUTY[title] = kind
+    NF_TERMS[title] = terms.split(",")
+    NF_GROUPS[title] = (
+        "Parfüm / Kosmetik"
+        if kind in {"duft", "natur", "makeup", "sonne"}
+        else "Drogerie"
+    )
+    PRODUCTS[title] = (NF_GROUPS[title], "l" if size.endswith("l") else "Stück", set())
+    cents = dict(zip(BEAUTY_LINKS, map(int, values.split())))
+    brands = dict(zip(BEAUTY_LINKS, CARE_BRANDS[kind]))
+    STANDARD_PREISE[title] = dict(menge=size, cent=cents, marken=brands)
+BEAUTY_GROUPS = {
+    "drogerie": set(BEAUTY),
+    "kosmetik": {k for k in BEAUTY if BEAUTY[k] in {"makeup", "natur", "sonne"}},
+    "parfuem kosmetik": {
+        k for k in BEAUTY if BEAUTY[k] in {"duft", "makeup", "natur", "sonne"}
+    },
+}
+BEAUTY_GROUPS["parfum kosmetik"] = BEAUTY_GROUPS["parfuem kosmetik"]
+
 NF_INDEX = {
     normal(alias): item for item, aliases in NF_TERMS.items() for alias in aliases
 }
@@ -1573,7 +1690,10 @@ for dept in ("Werkzeug", "Textilien", "Reinigung"):
 
 
 NF_BROAD["textilien"].update({"Socken", "T-Shirt"})
-NF_BROAD["haushalt"] -= MODE_ITEMS
+NF_BROAD["haushalt"] -= MODE_ITEMS | set(BEAUTY)
+for group in ("nonfood", "non food"):
+    NF_BROAD[group] -= set(BEAUTY)
+NF_BROAD.update(BEAUTY_GROUPS)
 NF_BROAD["kleidung schuhe mode"] = MODE_ITEMS
 
 
@@ -1783,6 +1903,10 @@ def style_title(title, description):
 @lru_cache(maxsize=4096)
 def nf_item(text):
     key = style_parts(text)[0]
+    if has(key, "eau de parfum") or has(key, "edp"):
+        return "Eau de Parfum"
+    if has(key, "eau de toilette") or has(key, "edt"):
+        return "Eau de Toilette"
     for match in NF_PATTERN.finditer(key):
         alias = match[0]
         if (
@@ -1839,7 +1963,62 @@ def nf_brands_in(key):
     return tuple(normal(brand) for brand in NF_NAMES if has(key, normal(brand)))
 
 
+def beauty_match(q, name):
+    wanted = nf_targets(q)
+    item = nf_item(name)
+    if item not in BEAUTY:
+        return False
+    if nf_key(q) in BEAUTY_GROUPS:
+        return item in wanted
+    key = normal(name)
+    query = normal(q)
+    for brand in (
+        "dior",
+        "chanel",
+        "armani",
+        "nivea",
+        "balea",
+        "isana",
+        "aveo",
+        "alverde",
+        "alterra",
+        "denkmit",
+        "domol",
+        "hugo boss",
+        "calvin klein",
+        "lancome",
+        "gucci",
+        "prada",
+        "versace",
+        "pampers",
+        "ariel",
+        "persil",
+    ):
+        if has(query, brand) and not has(key, brand):
+            return False
+    if BEAUTY[item] == "duft":
+        for pattern in (
+            r"\b(?:damen|frau|women|femme|damenduft|damenparfuem|damenparfum)\b",
+            r"\b(?:herren|mann|men|homme|herrenduft|herrenparfuem|herrenparfum)\b",
+        ):
+            if re.search(pattern, query) and not re.search(pattern, key):
+                return False
+    if "Parfüm" in wanted:
+        return BEAUTY[item] == "duft"
+    if wanted & {"Damenduft", "Herrenduft"}:
+        target = next(iter(wanted))
+        gender = (
+            r"\b(?:herren|mann|men|homme|herrenduft|herrenparfuem|herrenparfum)\b"
+            if target == "Herrenduft"
+            else r"\b(?:damen|frau|women|femme|damenduft|damenparfuem|damenparfum)\b"
+        )
+        return BEAUTY[item] == "duft" and bool(re.search(gender, key))
+    return item in wanted
+
+
 def nf_match(query, product, category_text=""):
+    if (items := nf_targets(query)) and items <= BEAUTY.keys():
+        return beauty_match(query, product)
     wanted = nf_targets(query)
     if not wanted:
         return None
@@ -3721,7 +3900,7 @@ def update(pos):
     with cache_db() as c:
         c.execute(
             "INSERT OR REPLACE INTO koeln_filialen_cache VALUES(?,?,?,?)",
-            (*pos, time.time(), json.dumps([(*r, "shops_v4") for r in rows])),
+            (*pos, time.time(), json.dumps([(*r, "shops_v5") for r in rows])),
         )
 
 
@@ -3757,6 +3936,18 @@ def offline_mode():
     ]
 
 
+# OSM / BBBike, ODbL. Parfümerien aus den vier vorhandenen Stadtauszügen.
+@st.cache_resource
+def offline_beauty():
+    return json.loads(
+        zlib.decompress(
+            base64.b64decode(
+                "eJytWNtuGzcQ/RUiz5bKIYe3RztukiJOa8AtAjTNw1qipYVXK2MlNam/vjPkytHKNhFv8mRDWB7O5cyZGX769Op8vVs01ebViXj1d2y33W4lfhG/tW1sN9tqvqXfjZwGbbVTJ8JOg0HrLH28P/f5RHwniFfOSZ1AJCLDPQtytY0dHe2qf3ZSzm+iMEgQGgDE2bptM57TxksyxU1lCMqYY7zLqrvh8zezVezqKC7reBe752wkSNAuMDRMpTVBJ2SpnaO7nwP7fu+D9hKT88EZ437M2IeshGASpiZ49eNmkucKvAmM6YMN4AtJ+lBxlnabu6ba3gvDJoVgxft0v236LHlKjbLZcUT1gizt8Qc8eP4Wb11/i2IHiEPklPjOgPzZVe3totpsogBgRGvd8R0ErNDnIvDoH4VmXAp96GlhpAemxaGFz0N+rONmvu5uYicuU/zB9AnUCiBHwluJR4AHLr8hwHlXz5aTX69jt51kGJXrQIuL+G/sbneb2D7gWu17XKJGgRjvqt3d9jBr4DxjoDXiLHaLejNbirdNNb+uZss+DgGkM1xxoIh/P6k8nMx647VB/RPKI2EChB7TKyyVR2ZPO7uNFN/FYTwoGkrKYMS7anW96xaMrafGgA9EPpAsO6ZUev05Sv7VAaydMLAKyorTZUd2f8O2TiFrJWEr7TCU0vec93qKnhTcZxQgPsAoFENqzWIVpugMjARxRqOxDGINhlw4R8kd4Z8zTrkEGoJUpSD9sSFxGnBckUvDfDqrERiNa1uWuHLWxXobB8kEck6BQhRnu9lyuW7uRd2KOaX893U3X8Z6HvM1WrkAyNd4F6zSRdq07ZrKmupveJlPl0kXhh5QhCUrNnngnVSPqvL70m0laJ3sA5C61PZJHJq6JRdPmyZGof0EsWJKeyOT2xzyuAe2HhFcts56KMW3YB1KAJMoDZL4XWLjuxgX11W3EBrYKB1gGC5iojcZSwbpRobLqVxh1IKglMxj/T7MZzLQoAJSOMJn/elNtBBcyqgjyTUjC5hqj9tfYNkeKwIm9VKC0FCMVJbR2bKJ7W21uhMuhV7qo1rzUvmsb5Iq0Y+MvQmoE6O8R42l6BdAdLA65Oh4L0uW/LFv4RdVOz8Qk0dCIo1NSfNWSVOqoGLSrOrJydNNkehPtReOu/THcXfKcMQYVcsnxrvDGatOxYOpeNAcaY2l39Bmtcz/vdhJNUUVMNGAtcsYW0J5v9u3CxaVdl6tVoJ1imQQgshSlFENSR+rO7DYYvq3vLlMXpOFFD2YgKRjiF6Ky/V2Q3dkRJoiFCRA0KjcI+l601SzdVsz4EWs7+7r41avE9dp0BsaCpyEbGhQmj/aQ9HpdRdfEEqjNRVBtjGYslT8lbydx1Zc1C3/gWfMc3ofR+/DKIEkFAxpUOYcg9GjNIxzqtNIyLZo54uLzhktB+TVExOX0Sm9tCsM0otSoss0lLQv+5KQvF5WtOLEOJgl6KhxaMTHuplXu54zgGmcJVArHfqS3++rrpl8qLqvg65gbW+eh6D7CGqlsTTnXOzm6+ambsnzvOepjGG1ljbHTxFPxsyTnATvsx1EW7Tj+ICO5qy9JWBtKZNPL/55WL6JTR6pEsWkz/VJw6qHUqjP85hPLbbe3hM9PkaaD5gVVqE4r5pmsf4yGXy0ry8ZbHZeepTFcf+K2t86Z3FAE5ZzBVYPqowuBgd7tcJQlOS4uovNcs096JwFUPGQB4pW7CGmMTRb9pVrjB+ZbtrHXGYwSnK5lO83vJDf7LrtwzQIkHYjEuAjUUGaWzOo096Vau2sWrbk7GEMtZ7wVguK2sWRy1QlmVbGOV+k1WUXu/WXb6s4n5IGhnZayoXPeNLKMK7BETOTnGQJLStLAUUZ6EFo0dElkNOGM3B1RwpY7Xp6Q6I3gvi44y1oVXW3e+tI97hnKBrJSf7HTCqc0WD6SCGNl1AicMlHZ30v8DTUjY2URVqB9lkDXSL+6UqcrbtNvdjuupVIh4w8IisppdxrlUVZItW3xt+zSj3X8rGvdk9jYsnA99UuK/nwbeZEeKk10Bfop/wGyrEHYj2UCz11/SgevfYQATz1ZRRvaKvd0IUZmbqX40dfgnaIY5o/mych5wOmlrfTkjJ/qL7Wq7qpq8FLMl6TeUrTiHe1rbq2X43QpXfZpE7AhCmL/hNC4irGpf4j3nb8W0RqKDcP3gPYoDI6UuvUL3U/J0n3YCjT+AjpjaG47NDKn+p2MAd4RqPCF/1y1c6W6ZmPob12OgeYJkD5+JXzAJumk+a/SZqO9s+HZs8i6EPJXhd3jUKu0Wvbh4xqBQdT8uf/AW4V+n0="
+            )
+        )
+    )
+
+
 def nearby(origin):
     # Grobes Raster für den gemeinsamen Cache. Exakte Position bleibt in der Sitzung.
     cell = tuple(round(q, 2) for q in origin)
@@ -3774,10 +3965,10 @@ def nearby(origin):
     cached = json.loads(row[1]) if row else []
     if (
         not cached
-        or any(len(r) != 6 or r[-1] != "shops_v4" for r in cached)
+        or any(len(r) != 6 or r[-1] != "shops_v5" for r in cached)
         or time.time() - row[0] > 86400
     ):
-        job_key = ("shops_v4", *cell)
+        job_key = ("shops_v5", *cell)
         pool, lock, jobs, _, _ = resources()
         with lock:
             if job_key not in jobs or time.time() - jobs[job_key][0] > 300:
@@ -3818,8 +4009,8 @@ def nearby(origin):
         if abs(f[2] - origin[0]) < 0.05 and abs(f[3] - origin[1]) < 0.081
     ]
     candidates = json.loads(row[1]) if row else backup
-    if not row or any(len(r) != 6 or r[-1] != "shops_v4" for r in candidates):
-        candidates = candidates + offline_extra() + offline_mode()
+    if not row or any(len(r) != 6 or r[-1] != "shops_v5" for r in candidates):
+        candidates = candidates + offline_extra() + offline_mode() + offline_beauty()
 
     # Bei einer Doppelmeldung durch Gebäude und Punkt den konkreten Namen bevorzugen.
     def quality(r):
@@ -4148,7 +4339,7 @@ def umkreis(start):
 def filialfortschritt(start):
     _, _, jobs, _, _ = resources()
     cell = tuple(round(q, 2) for q in start)
-    job_key = ("shops_v4", *cell)
+    job_key = ("shops_v5", *cell)
     if job_key not in jobs or jobs[job_key][1].done():
         st.rerun()
     st.caption("Filialen werden im Hintergrund aktualisiert …")
@@ -4780,6 +4971,7 @@ def lesen(daten):
                 name = MENGE.sub("", links).strip(" -*:;€|")
                 if (
                     nf_item(links)
+                    and nf_item(links) not in BEAUTY
                     and m
                     and basis(m[0])
                     and basis(m[0])[1] in ("kg", "l")
@@ -4993,8 +5185,9 @@ def abruf(
                         kat = NF_GROUPS[item]
                         if item in MODE_ITEMS:
                             name = style_title(name, o.get("description") or "")
-                        if menge == "k. A." or (
-                            basis(menge) and basis(menge)[1] in ("kg", "l")
+                        if item not in BEAUTY and (
+                            menge == "k. A."
+                            or (basis(menge) and basis(menge)[1] in ("kg", "l"))
                         ):
                             menge = "1 Stück"
                     if markt in ("MediaMarkt", "Saturn") and not nf_item(name):
@@ -5759,6 +5952,8 @@ CHIPS = [
     ("🐟 Fischabteilung", "Fischabteilung", None),
     ("👕 Mode", "Mode", None),
     ("👟 Schuhe", "Schuhe", None),
+    ("Drogerie", "Drogerie", None),
+    ("Parfüm / Kosmetik", "Parfüm / Kosmetik", None),
 ]
 SHOP_COLORS = {
     "REWE": ("#c32333", "white"),
@@ -5882,7 +6077,7 @@ def today_cards(local, start):
         karte(a, d, start, None, diff)
 
 
-def karte(a, km, start, key, diff=None):
+def karte(a, km, start, key, diff=None, scope=""):
     dist = f"{km:.1f}".replace(".", ",")
     bis = date.fromisoformat(a["gueltig_bis"])
     art = escape(a["art"])
@@ -5894,7 +6089,7 @@ def karte(a, km, start, key, diff=None):
     if a["quelle"]:
         label = "Preisquelle" if a["preisfiliale"] else "Regionalangebot"
         quelle = f' · <a href="{escape(a["quelle"])}" target="_blank" rel="noopener noreferrer">{label}</a>'
-    with st.container(border=False, key=f"panel_{a['id']}_{hash(key)}"):
+    with st.container(border=False, key=f"panel_{scope}{a['id']}_{hash(key)}"):
         fertig = bool(key and st.session_state.get(key, False))
         if a["art"] in ("Beispiel", "Bestand"):
             label = f'<span class="pr-tag">{art}</span>'
@@ -5919,6 +6114,7 @@ def karte(a, km, start, key, diff=None):
           <div class="pr-row"><div class="pr-product"><b>{escape(a["produkt"])}</b><small>{escape(a["menge"])}</small></div>
           <strong>{euro(a["preis_cent"])}</strong></div>
           {saving}
+          {beauty_links(a.get("mode_query", a["produkt"]), a["markt"]) if a.get("gruppe") in BEAUTY else ""}
           {fashion_links(a["markt"], search_anchor(a["markt"], a.get("mode_query", a["produkt"]))) if a.get("gruppe") in MODE_ITEMS and a["markt"] in FASHION_RULES else ""}
           <div>📍 {dist} km · {escape(shop_street(a["markt"], a["strasse"], a["lat"], a["lon"]))}, {escape(a["plz"])}</div>
           <small>{art} · bis {bis:%d.%m.%Y} {escape(a["kategorie"] or "")}{quelle}</small>
@@ -6094,6 +6290,8 @@ def standard_cards(
 
 
 def passt(wort, a):
+    if (items := nf_targets(wort)) and items <= BEAUTY.keys():
+        return beauty_match(wort, a["produkt"])
     # Auch gespeicherte Prospekte müssen zum Sortiment des Händlers passen.
     if "markt" in a.keys() and sports_shop(a["markt"]):
         if not sports_search(wort) or nf_item(a["produkt"]) not in SPORTS_RANGE:
@@ -6410,6 +6608,78 @@ def estimated_products(start, requests_by_product, choices):
             nearby_estimates(start, query, item, choices)
 
 
+def beauty_links(term, chain):
+    shop = "https://www.google.de/search?" + urlencode(
+        {"tbm": "shop", "hl": "de", "gl": "de", "q": term + " " + chain}
+    )
+    url = BEAUTY_LINKS.get(chain) or (
+        "https://www.google.de/search?" + urlencode({"q": chain + " Angebote Coupons"})
+    )
+    return (
+        f'<div class="sale-actions"><a href="{escape(shop)}" target="_blank" rel="noopener noreferrer">Google Shopping · {escape(chain)} ↗</a>'
+        f'<a class="sale-link" href="{escape(url)}" target="_blank" rel="noopener noreferrer">Aktuelle Angebote &amp; Coupons bei {escape(chain)} ↗</a></div>'
+    )
+
+
+def beauty_fallback(start, term, item, excluded):
+    entry = STANDARD_PREISE[item]
+    stores = st.session_state.get("filialen", [])
+    rows = standard_rows(start, stores, entry["cent"])
+    cards = []
+    for cent, d, chain, street, town, y, x in rows:
+        if chain in excluded:
+            continue
+        brand = entry["marken"].get(chain, "Sortimentsvergleich")
+        label = "Eigenmarke" if brand != "Sortimentsvergleich" else "Standardpreis"
+        size = entry["menge"]
+        rate = basis(size)
+        unit = " · " + unit_label(cent / 100 / rate[0], rate[1]) if rate else ""
+        distance = f"{d:.2f}".replace(".", ",")
+        address = ", ".join(filter(None, [shop_street(chain, street, y, x), town]))
+        link = route(start, dict(lat=y, lon=x), "walking")
+        cards.append(
+            f'<section class="pr-card pr-standard"><div class="pr-row">{shop_badge(chain)}<strong>ca. {euro(cent)}</strong></div>'
+            f"<b>{escape(brand)} · {escape(item)}</b><small>{label} · Richtpreis · {escape(size + unit)}</small>"
+            f"<small>📍 {distance} km · {escape(address)}</small>{beauty_links(term, chain)}"
+            f'<div class="pr-travel"><a class="pr-walk" href="{link}" target="_blank" rel="noopener noreferrer">Fußweg</a>{uber_button(chain, street, y, x)}</div></section>'
+        )
+    if cards:
+        st.html("".join(cards))
+    if not rows:
+        st.caption(
+            "Keine passende Filiale in den geladenen Umkreisdaten. Überregionale Richtpreise und Onlinesuche"
+        )
+        for chain, cent in entry["cent"].items():
+            st.html(
+                f"<b>{escape(chain)} · {escape(entry['marken'].get(chain, item))} · {euro(cent)} für {escape(entry['menge'])}</b>"
+                + beauty_links(term, chain)
+            )
+    elif "Flaconi" in entry["cent"] and not any(row[2] == "Flaconi" for row in rows):
+        st.caption("Flaconi · Online-Suche ohne lokale Filialzuordnung")
+        st.html(beauty_links(term, "Flaconi"))
+
+
+def show_beauty(start, requests):
+    if not requests:
+        return
+    st.subheader("Drogerie & Parfümerie")
+    st.caption(
+        "Nächste Filiale je Kette ohne passendes Aktionsangebot. Eigenmarken und Vergleichspreise sind Beispiele für die Produktgruppe. Bestand und Preis vor Ort bitte prüfen. Richtwerte zählen nicht zur Summe."
+    )
+    for i, ((term, item), excluded) in enumerate(requests.items()):
+        if len(requests) > 2:
+            with st.expander(
+                f"{item} · {STANDARD_PREISE[item]['menge']}",
+                key=f"care_{i}",
+                on_change="rerun",
+            ) as panel:
+                if panel.open:
+                    beauty_fallback(start, term, item, excluded)
+        else:
+            st.text(term)
+            beauty_fallback(start, term, item, excluded)
+
+
 def mode_flyers(db, heute, start, filterwahl, queries):
     if filterwahl == "Nur PDF":
         return
@@ -6518,6 +6788,8 @@ def einkauf(db, heute, start, liste, filterwahl):
     standard = {}
     ohne_aktion = set()
     details = []
+    care = {}
+    care_deals = {}
     mode_queries = set()
     mode_deals = {}
     style_searches = {}
@@ -6530,8 +6802,11 @@ def einkauf(db, heute, start, liste, filterwahl):
     for wort, typed in original.items():
         # Pro Suchzeile die Originalform inklusive Farbe und Schnitt erhalten.
         mode = mode_targets(wort)
+        cosmetics = nf_targets(wort)
+        if not cosmetics <= BEAUTY.keys():
+            cosmetics = set()
         treffer = [
-            (dict(a, mode_query=typed) if mode else a, km)
+            (dict(a, mode_query=typed) if mode or cosmetics else a, km)
             for a, km in lokal
             if passt(wort, a)
         ]
@@ -6541,7 +6816,21 @@ def einkauf(db, heute, start, liste, filterwahl):
         # Die Modeentscheidung gilt für die komplette Suchzeile, auch wenn
         # es lokal weder ein passendes Angebot noch eine bekannte Kette gibt.
         food = frozenset()
-        if mode:
+        if cosmetics:
+            for item in sorted(cosmetics):
+                term = typed if len(cosmetics) == 1 else item
+                excluded = {
+                    a["markt"]
+                    for a, _ in angebote
+                    if len(cosmetics) == 1 or a["gruppe"] == item
+                }
+                care[term, item] = excluded
+            if len(cosmetics) > 1:
+                care_deals.update({a["id"]: (a, d) for a, d in angebote})
+                continue
+            if not treffer:
+                continue
+        elif mode:
             mode_queries.update(mode)
             if angebote and len(mode) > 1:
                 mode_deals.update({a["id"]: (a, d) for a, d in angebote})
@@ -6687,6 +6976,13 @@ def einkauf(db, heute, start, liste, filterwahl):
             vergleichbar += 1
 
     st.subheader("Deine Bestpreise")
+    for a, d, key in korb:
+        if a["gruppe"] in BEAUTY:
+            care_deals.pop(a["id"], None)
+            karte(a, d, start, key, card_savings[key])
+    for a, d in sorted(care_deals.values(), key=lambda x: (x[0]["preis_cent"], x[1])):
+        karte(a, d, start, None, scope="care")
+    show_beauty(start, care)
     if mode_queries:
         show_sales(db, heute, regional, original)
         for a, km, key in korb:
@@ -6850,7 +7146,9 @@ def einkauf(db, heute, start, liste, filterwahl):
                 st.write(f"**{markt}** · {len(werte)} Artikel – {euro(sum(werte))}")
             st.button("Alle Häkchen zurücksetzen", on_click=reset, width="stretch")
         for a, km, key in korb:
-            if not mode_queries or a["gruppe"] not in MODE_ITEMS:
+            if a["gruppe"] not in BEAUTY and (
+                not mode_queries or a["gruppe"] not in MODE_ITEMS
+            ):
                 karte(a, km, start, key, card_savings[key])
         with st.expander(
             "Einkaufszettel kopieren oder teilen", icon=":material/share:"
@@ -6894,6 +7192,15 @@ def einkauf(db, heute, start, liste, filterwahl):
                                     item.get("mode_query", item["produkt"]),
                                 ),
                             )
+                        )
+                    if item["gruppe"] in BEAUTY:
+                        st.html(
+                            beauty_links(
+                                item.get("mode_query", item["produkt"]), item["markt"]
+                            )
+                        )
+                        st.html(
+                            f'<a href="{route(start, item, "walking")}" target="_blank" rel="noopener noreferrer">Fußweg</a>'
                         )
                     st.html(uber_offer(item))
                     if item["warnung"]:
