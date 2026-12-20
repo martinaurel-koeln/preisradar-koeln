@@ -23,11 +23,17 @@ from contextlib import closing
 from datetime import date, timedelta
 from html import escape, unescape
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode, urlsplit
 from urllib.request import urlopen
 
 import streamlit as st
 from pypdf import PdfReader
+
+# Partnerlinks · Leer lassen, um die jeweilige Anzeige auszublenden.
+# Amazon-Suche z. B. https://www.amazon.de/s?tag=DEINE-ID-21
+AMAZON_PARTNER_URL = "https://" + "www.amazon.de/s?tag=preisradar03-21"
+
+AWIN_PARTNER_URL = ""
 
 DB = Path(__file__).with_name("preise.db")
 RADIUS = 5
@@ -4853,6 +4859,123 @@ def standortwahl(db):
     return s.get("gps_punkt", punkt)
 
 
+def amazon_search(parts):
+    return parts.hostname in (
+        "amazon.de",
+        "www.amazon.de",
+        "amazon.com",
+        "www.amazon.com",
+    ) and parts.path.rstrip("/") in ("", "/s")
+
+
+def partner_link(raw, term=""):
+    """Nur HTTPS. Kurz-, Produkt- und Trackinglinks unverändert lassen."""
+    url = raw.strip()
+    if not url or re.search(r"[\s\\\x00-\x1f]", url):
+        return ""
+    try:
+        parts = urlsplit(url)
+        if parts.scheme != "https" or not parts.hostname or parts.username is not None:
+            return ""
+        if parts.port == 0:
+            return ""
+    except ValueError:
+        return ""
+    if term and amazon_search(parts):
+        params = [
+            (k, v)
+            for k, v in parse_qsl(parts.query, keep_blank_values=True)
+            if k != "k"
+        ]
+        params.append(("k", term))
+        return parts._replace(path="/s", query=urlencode(params)).geturl()
+    return url
+
+
+def partner_cards(liste, top):
+    term = "" if top else next((s.strip() for s in liste.splitlines() if s.strip()), "")
+    amazon = partner_link(AMAZON_PARTNER_URL, term)
+    awin = partner_link(AWIN_PARTNER_URL)
+    if not (amazon or awin):
+        return
+    st.html("""<style>
+    .pr-partner .pr-ad{font-size:.83rem;font-weight:650;color:#5a6250}
+    .pr-partner a,.pr-partner a:visited{display:block;text-align:center;padding:12px;
+      border-radius:14px;background:#edf6ed;color:#0f5132;font-weight:700;
+      font-size:.96rem;line-height:1.45;text-decoration:none}
+    .pr-partner.amz a{background:#fff1cf;color:#774000}
+    .pr-partner a:hover{filter:brightness(.96);text-decoration:underline}
+    </style>""")
+
+    def card(code, url, title, button):
+        with st.container(key="panel_partner_" + code):
+            st.html(f"""<section class="pr-card pr-partner {code}">
+            <span class="pr-ad">Anzeige • Partner-Tipp</span>
+            <b>{escape(title)}</b>
+            <a href="{escape(url, quote=True)}" target="_blank"
+               rel="sponsored nofollow noopener noreferrer">{escape(button)}</a>
+            </section>""")
+
+    if amazon:
+        dynamic = bool(term and amazon_search(urlsplit(amazon)))
+        card(
+            "amz",
+            amazon,
+            f"Amazon · {term}" if dynamic else "Amazon PartnerNet",
+            "🛒 Aktuellen Suchbegriff auf Amazon prüfen & Vorrat sparen"
+            if dynamic
+            else "🛒 Partnerangebot auf Amazon prüfen",
+        )
+    if awin:
+        card(
+            "awin",
+            awin,
+            "🎁 Einkauf liefern lassen oder Cashback sichern",
+            "Jetzt Partner-Vorteil prüfen",
+        )
+
+
+def legal_footer():
+    with st.expander("⚖️ Impressum & Datenschutz"):
+        st.markdown("**Anbieter und Verantwortlicher für den Datenschutz**")
+         st.text(
+                "Martin Przybylski\nWittgensteinstraße 31 A\n50931 Köln, Deutschland\nMartinaurel5@gmx.de"
+            )
+        st.markdown("**Werbung und Partnerlinks**")
+        st.write(
+            "Als Amazon-Partner verdiene ich an qualifizierten Verkäufen. "
+            "Auch über AWIN kann ich bei einem Einkauf oder einer anderen vergüteten Aktion eine Provision erhalten. "
+            "Die Anzeigen beeinflussen die Reihenfolge der Preisvergleiche nicht."
+        )
+        st.write(
+            "Beim Öffnen eines Partnerlinks erhält der Anbieter unter anderem deine IP-Adresse und die Partnerkennung. "
+            "Bei der Amazon-Suche wird der angezeigte Suchbegriff übermittelt. Bei mehreren Artikeln ist das die erste ausgefüllte Zeile. "
+            "Die Anbieter können Cookies oder ähnliche Verfahren zur Zuordnung einsetzen."
+        )
+        st.markdown("**Standort und Karten**")
+        st.write(
+            "Nach deiner Browserfreigabe verwendet Preisradar den Gerätestandort für die Filialsuche im Umkreis von 5 km. "
+            "Du kannst die Freigabe im Browser widerrufen oder eine Adresse eingeben. "
+            "Nominatim von OpenStreetMap erhält für die Adresssuche den eingegebenen Ort oder die auf fünf Nachkommastellen gerundeten Koordinaten. "
+            "Für Kölner Adressen kann zusätzlich das Geoportal der Stadt Köln abgefragt werden."
+        )
+        st.write(
+            "Overpass erhält den auf zwei Nachkommastellen gerundeten Suchpunkt. Die App speichert die Filialdaten mit diesem Punkt in SQLite zwischen. "
+            "Für regionale Prospekte wird der Ortsname verwendet. Beim Öffnen einer Route erhält Google Maps Start und Ziel."
+        )
+        st.markdown(
+            "[Datenschutz bei OpenStreetMap](https://osmfoundation.org/wiki/Privacy_Policy) · [Amazon](https://www.amazon.de/gp/help/customer/display.html?nodeId=GX7NJQ4ZB8MHFRNJ) · [AWIN](https://www.awin.com/de/datenschutzerklarung)"
+        )
+        st.markdown("**Gemeinsame Daten**")
+        st.write(
+            "Die gespeicherte Einkaufsliste, eingetragene Marktpreise und übernommene Prospektangebote liegen in der gemeinsamen Datenbank. "
+            "Andere Nutzer dieser App können diese Einträge sehen. Bitte dort keine privaten Angaben eintragen."
+        )
+        st.caption(
+            "Für Fragen, Auskunft, Berichtigung oder Löschung nutze die oben angegebene E-Mail-Adresse."
+        )
+
+
 def main(db):
     heute = datetime.now(BERLIN).date()
     setup(db, heute)
@@ -5021,6 +5144,7 @@ def main(db):
     with results:
         if liste.strip() or st.session_state.get("browse") == 5:
             einkauf(db, heute, start, liste, auswahl)
+            partner_cards(liste, st.session_state.get("browse") == 5)
         else:
             st.info("Wähle oben einen Vorschlag oder gib einen Artikel ein.")
     if token := st.session_state.pop("scroll_results", None):
@@ -5041,6 +5165,7 @@ def main(db):
         "Je Zeile ein Packungspreis. Beispiele sind fiktiv. Google Maps startet mit Fußweg. Offline-Auszüge Berlin, Hamburg, München und Köln via [BBBike](https://download.bbbike.org/osm/bbbike/). "
         "Stadt Köln (DL-DE-Zero 2.0) · [© OpenStreetMap](https://www.openstreetmap.org/copyright)"
     )
+    legal_footer()
 
 
 if __name__ == "__main__":
