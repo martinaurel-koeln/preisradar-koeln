@@ -5919,7 +5919,7 @@ def karte(a, km, start, key, diff=None):
           <div class="pr-row"><div class="pr-product"><b>{escape(a["produkt"])}</b><small>{escape(a["menge"])}</small></div>
           <strong>{euro(a["preis_cent"])}</strong></div>
           {saving}
-          {fashion_links(a["markt"], search_anchor(a["markt"], a["produkt"])) if a.get("gruppe") in MODE_ITEMS and a["markt"] in FASHION_RULES else ""}
+          {fashion_links(a["markt"], search_anchor(a["markt"], a.get("mode_query", a["produkt"]))) if a.get("gruppe") in MODE_ITEMS and a["markt"] in FASHION_RULES else ""}
           <div>📍 {dist} km · {escape(shop_street(a["markt"], a["strasse"], a["lat"], a["lon"]))}, {escape(a["plz"])}</div>
           <small>{art} · bis {bis:%d.%m.%Y} {escape(a["kategorie"] or "")}{quelle}</small>
           <small>{escape(a["hinweis"])}</small>
@@ -6154,6 +6154,15 @@ STORE_SEARCH = {
 
 
 def store_search(chain, query):
+    if chain in FASHION_RULES:
+        return "https://www.google.de/search?" + urlencode(
+            {
+                "tbm": "shop",
+                "hl": "de",
+                "gl": "de",
+                "q": f"{query.strip()} {chain.strip()}",
+            }
+        )
     if chain in STORE_SEARCH:
         url, param = STORE_SEARCH[chain]
         return url + "?" + urlencode({param: query})
@@ -6163,9 +6172,12 @@ def store_search(chain, query):
 
 
 def search_anchor(chain, query):
-    label = (
-        "Bei " + chain + " suchen" if chain in STORE_SEARCH else "Websuche · " + chain
-    )
+    if chain in FASHION_RULES:
+        label = "Google Shopping · " + chain
+    elif chain in STORE_SEARCH:
+        label = "Bei " + chain + " suchen"
+    else:
+        label = "Websuche · " + chain
     return f'<a href="{escape(store_search(chain, query))}" target="_blank" rel="noopener noreferrer nofollow">{escape(label)} ↗</a>'
 
 
@@ -6516,13 +6528,18 @@ def einkauf(db, heute, start, liste, filterwahl):
         if line.strip():
             original.setdefault(line.strip().casefold(), line.strip())
     for wort, typed in original.items():
-        treffer = [(a, km) for a, km in lokal if passt(wort, a)]
+        # Pro Suchzeile die Originalform inklusive Farbe und Schnitt erhalten.
+        mode = mode_targets(wort)
+        treffer = [
+            (dict(a, mode_query=typed) if mode else a, km)
+            for a, km in lokal
+            if passt(wort, a)
+        ]
         angebote = [
             (a, d) for a, d in treffer if a["art"] in (WOCHE, AKTION, "Kurzaktion")
         ]
         # Die Modeentscheidung gilt für die komplette Suchzeile, auch wenn
         # es lokal weder ein passendes Angebot noch eine bekannte Kette gibt.
-        mode = mode_targets(wort)
         food = frozenset()
         if mode:
             mode_queries.update(mode)
@@ -6872,7 +6889,10 @@ def einkauf(db, heute, start, liste, filterwahl):
                         st.html(
                             fashion_links(
                                 item["markt"],
-                                search_anchor(item["markt"], item["produkt"]),
+                                search_anchor(
+                                    item["markt"],
+                                    item.get("mode_query", item["produkt"]),
+                                ),
                             )
                         )
                     st.html(uber_offer(item))
@@ -7516,7 +7536,7 @@ def legal_footer():
             )
         st.markdown("**Produktsuche bei Händlern**")
         st.write(
-            "Wenn du einen Suchlink anklickst, erhält die jeweilige Seite den Suchbegriff und deine IP-Adresse. Bei „Websuche“ erhält Google zusätzlich den Händlernamen. Die Suchlinks enthalten keine Standortkoordinaten. Onlinepreise und das Sortiment der Filiale können voneinander abweichen."
+            "Wenn du einen Suchlink anklickst, erhält die jeweilige Seite den Suchbegriff und deine IP-Adresse. Bei „Websuche“ und „Google Shopping“ erhält Google zusätzlich den Händlernamen. Die Suchlinks enthalten keine Standortkoordinaten. Onlinepreise und das Sortiment der Filiale können voneinander abweichen."
         )
         st.markdown("**Fahrten mit Uber**")
         st.write(
