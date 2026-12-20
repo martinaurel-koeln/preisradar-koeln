@@ -1499,6 +1499,15 @@ for line in MODE_DATA.splitlines():
 MODE_GROUPS = {
     "mode": MODE_ITEMS,
     "schuhmode": FOOTWEAR,
+    "strickwaren": {
+        "Pullover",
+        "Jacke",
+        "Kleid",
+        "Schal",
+        "Mütze",
+        "Handschuhe",
+        "Socken",
+    },
     "streetwear": STREETWEAR,
     "street wear": STREETWEAR,
     "sportschuhe": {"Sneaker"},
@@ -4409,6 +4418,10 @@ def expand_references():
 def setup(db, heute):
     with db:
         db.execute("BEGIN IMMEDIATE")
+        db.execute("""CREATE TABLE IF NOT EXISTS mode_aktionen(
+            id INTEGER PRIMARY KEY, region TEXT NOT NULL, kette TEXT NOT NULL,
+            sortiment TEXT NOT NULL, aktion TEXT NOT NULL, von TEXT NOT NULL, bis TEXT NOT NULL,
+            UNIQUE(region,kette,sortiment,aktion,von,bis), CHECK(von<=bis))""")
         db.execute("""CREATE TABLE IF NOT EXISTS frische_referenz(
            produkt TEXT,kette TEXT,art TEXT,marke TEXT,gramm INTEGER CHECK(gramm>0),
            cent INTEGER CHECK(cent>0),PRIMARY KEY(produkt,kette,art))""")
@@ -5350,6 +5363,140 @@ def adresse(markt, ort):
     return (ort.split(",")[0], " ".join(re.findall(r"\b\d{5}\b", ort) + [town]), *point)
 
 
+SALE_GROUPS = {
+    "Alle Modeartikel": MODE_ITEMS,
+    "Strickwaren": MODE_GROUPS["strickwaren"],
+    "Bekleidung": MODE_GROUPS["kleidung"],
+    "Schuhe": FOOTWEAR,
+    "Streetwear": STREETWEAR,
+    "Accessoires": ACCESSORIES,
+}
+
+
+def sale_season(today):
+    if today.month in (12, 1, 2):
+        return "Winterschlussverkauf"
+    if today.month in (6, 7, 8):
+        return "Sommerschlussverkauf"
+    return "Mid-Season-Sale"
+
+
+def sale_link(chain):
+    url = "https://www.google.de/search?" + urlencode(
+        {"q": f"{chain} Sale Damen Herren"}
+    )
+    return f'<a class="sale-link" href="{escape(url)}" target="_blank" rel="noopener noreferrer nofollow">Aktuelle Sale-Angebote bei {escape(chain)} ↗</a>'
+
+
+def fashion_links(chain, search, today=None):
+    if chain not in FASHION_RULES:
+        return search
+    season = sale_season(today or datetime.now(BERLIN).date())
+    return (
+        f'<div class="sale-season"><span>SALE · {season}</span>'
+        "<small>Saisonaler Sale / Rabattaktion möglich</small></div>"
+        f'<div class="sale-actions"><div>{search}</div>{sale_link(chain)}</div>'
+    )
+
+
+def save_sale(db, city, chain, scope, details, begin, end):
+    details = " ".join(details.split())
+    region = city_key(city)
+    if not region or chain not in FASHION_RULES or scope not in SALE_GROUPS:
+        raise ValueError("Bitte Ort, Modekette und Warengruppe prüfen.")
+    if not details or len(details) > 180:
+        raise ValueError("Bitte eine Aktion mit höchstens 180 Zeichen eintragen.")
+    if not begin or not end or end < begin:
+        raise ValueError("Das Enddatum muss am oder nach dem Startdatum liegen.")
+    with db:
+        cursor = db.execute(
+            """INSERT OR IGNORE INTO mode_aktionen
+        (region,kette,sortiment,aktion,von,bis) VALUES (?,?,?,?,?,?)""",
+            (region, chain, scope, details, begin.isoformat(), end.isoformat()),
+        )
+    return bool(cursor.rowcount)
+
+
+def sale_form(db, heute):
+    city = st.session_state.get("city", "")
+    with st.form("mode_rabatt"):
+        st.subheader("Mode-Rabattaktion eintragen")
+        st.caption(
+            "Die Aktion ist für alle Tester in der aktuellen Prospektregion sichtbar, wenn eine Filiale der Kette im Umkreis liegt. Bitte nur veröffentlichte Aktionen eintragen."
+        )
+        chains = sorted(FASHION_RULES, key=str.casefold)
+        chain = st.selectbox(
+            "Modekette", chains, index=chains.index("C&A"), key="sale_chain"
+        )
+        scope = st.selectbox("Gilt für", list(SALE_GROUPS), key="sale_scope")
+        details = st.text_input(
+            "Rabattaktion",
+            placeholder="z. B. 20 % auf Strickwaren",
+            max_chars=180,
+            key="sale_details",
+        )
+        begin = st.date_input(
+            "Aktionsbeginn", heute, format="DD.MM.YYYY", key="sale_from"
+        )
+        end = st.date_input(
+            "Aktionsende",
+            heute + timedelta(days=6),
+            min_value=heute,
+            format="DD.MM.YYYY",
+            key="sale_until",
+        )
+        submitted = st.form_submit_button(
+            "Rabattaktion speichern", disabled=not city, width="stretch"
+        )
+    if submitted:
+        try:
+            if save_sale(db, city, chain, scope, details, begin, end):
+                st.success(f"Aktion für {city} gespeichert.")
+            else:
+                st.info("Diese Aktion ist bereits eingetragen.")
+        except ValueError as exc:
+            st.warning(str(exc))
+        except sqlite3.Error:
+            st.error("Speichern fehlgeschlagen. Bitte erneut versuchen.")
+
+
+def active_sales(db, heute, city, nearby_chains, queries):
+    day = heute.isoformat()
+    rows = db.execute(
+        """SELECT kette,sortiment,aktion,von,bis FROM mode_aktionen
+    WHERE region=? AND ? BETWEEN von AND bis ORDER BY bis,id DESC""",
+        (city_key(city), day),
+    )
+    for chain, scope, details, begin, end in rows:
+        if chain not in nearby_chains or scope not in SALE_GROUPS:
+            continue
+        for query in queries:
+            if sports_shop(chain) and not sports_search(query):
+                continue
+            items = mode_targets(query) & SALE_GROUPS[scope]
+            if any(chain in STANDARD_PREISE[item]["cent"] for item in items):
+                yield chain, scope, details, begin, end
+                break
+
+
+def show_sales(db, heute, nearby_chains, queries):
+    sales = list(active_sales(db, heute, st.session_state.city, nearby_chains, queries))
+    if not sales:
+        return
+    st.subheader("Aktuelle Modeaktionen in deiner Nähe")
+    st.caption(
+        "Manuell eingetragen · Konditionen vor Ort prüfen. Rabatte sind nicht in die Einkaufssumme eingerechnet."
+    )
+    for chain, scope, details, begin, end in sales:
+        period = (
+            f"{date.fromisoformat(begin):%d.%m.%Y} – {date.fromisoformat(end):%d.%m.%Y}"
+        )
+        st.html(
+            f'<section class="pr-card sale-note"><div class="pr-row">{shop_badge(chain)}<small>{period}</small></div>'
+            f"<b>{escape(details)}</b><small>{escape(scope)}</small>{sale_link(chain)}</section>"
+        )
+
+
 def schnell(db, heute):
     with st.form("vorort"):
         st.subheader("Lokalen Markt-Preis eintragen")
@@ -5438,6 +5585,7 @@ def upload(db, heute):
             "Prospektregion · " + (st.session_state.city or "Ort noch unbekannt")
         )
         schnell(db, heute)
+        sale_form(db, heute)
         st.subheader("PDF manuell hochladen")
         markt = st.selectbox("Händler für den Prospekt", local_markets())
         art = st.radio("Angebotsart", [WOCHE, AKTION])
@@ -5771,6 +5919,7 @@ def karte(a, km, start, key, diff=None):
           <div class="pr-row"><div class="pr-product"><b>{escape(a["produkt"])}</b><small>{escape(a["menge"])}</small></div>
           <strong>{euro(a["preis_cent"])}</strong></div>
           {saving}
+          {fashion_links(a["markt"], search_anchor(a["markt"], a["produkt"])) if a.get("gruppe") in MODE_ITEMS and a["markt"] in FASHION_RULES else ""}
           <div>📍 {dist} km · {escape(shop_street(a["markt"], a["strasse"], a["lat"], a["lon"]))}, {escape(a["plz"])}</div>
           <small>{art} · bis {bis:%d.%m.%Y} {escape(a["kategorie"] or "")}{quelle}</small>
           <small>{escape(a["hinweis"])}</small>
@@ -5895,7 +6044,9 @@ def standard_cards(
         return False
     if title in MODE_ITEMS:
         if direct:
-            st.caption("Standardmarke / Richtpreis – aktuell kein Sonderangebot")
+            st.caption(
+                "Standardmarke / Richtpreis – kein bestätigter Aktionspreis für den Artikel"
+            )
     elif not nonfood or direct:
         st.caption("Eigenmarke / Standardpreis – aktuell kein Sonderangebot")
     label = f"{title} · {size} · {len(rows)} Kette" + ("n" if len(rows) != 1 else "")
@@ -5929,6 +6080,8 @@ def standard_cards(
                     title if title in MODE_ITEMS or not nonfood else None
                 )
                 search = search_anchor(chain, term) if term else ""
+            if title in MODE_ITEMS:
+                search = fashion_links(chain, search)
             html.append(
                 f'<section class="pr-card pr-standard"><div class="pr-row">{shop_badge(chain)}<strong>{euro(cents)}</strong></div>'
                 f"<b>{escape(product)}</b>{search}"
@@ -6518,6 +6671,7 @@ def einkauf(db, heute, start, liste, filterwahl):
 
     st.subheader("Deine Bestpreise")
     if mode_queries:
+        show_sales(db, heute, regional, original)
         for a, km, key in korb:
             if a["gruppe"] in MODE_ITEMS:
                 mode_deals.pop(a["id"], None)
@@ -6564,7 +6718,7 @@ def einkauf(db, heute, start, liste, filterwahl):
     if terms:
         st.html('<div class="pr-type">Mode · ' + escape(" · ".join(terms)) + "</div>")
         st.caption(
-            "Kein aktuelles Angebot mit allen gewünschten Merkmalen gefunden. Die Richtpreise gelten für die Artikelgruppe. Farbe, Material, Schnitt und Verfügbarkeit bitte beim Händler prüfen."
+            "Kein konkreter Aktionspreis mit allen gewünschten Merkmalen gefunden. Die Richtpreise gelten für die Artikelgruppe. Farbe, Material, Schnitt und Verfügbarkeit bitte beim Händler prüfen."
         )
     if standard.keys() & MODE_ITEMS:
         chains = set(naechste(start))
@@ -6582,7 +6736,9 @@ def einkauf(db, heute, start, liste, filterwahl):
                 st.caption(f"{item} · {euro(min(cents))} – {euro(max(cents))}")
     if len(standard) > 3:
         if standard.keys() & MODE_ITEMS:
-            st.caption("Standardmarke / Richtpreis – aktuell kein Sonderangebot")
+            st.caption(
+                "Standardmarke / Richtpreis – kein bestätigter Aktionspreis für den Artikel"
+            )
         if standard.keys() - MODE_ITEMS:
             st.caption("Eigenmarke / Standardpreis – aktuell kein Sonderangebot")
         st.caption(
@@ -6711,6 +6867,13 @@ def einkauf(db, heute, start, liste, filterwahl):
                     if item["gruppe"] in TEA_RANGE and item["filiale"]:
                         st.caption(
                             f"{shop_street(item['markt'], item['strasse'], item['lat'], item['lon'])}, {item['plz']} · {dist:.1f} km Luftlinie"
+                        )
+                    if item["gruppe"] in MODE_ITEMS and item["markt"] in FASHION_RULES:
+                        st.html(
+                            fashion_links(
+                                item["markt"],
+                                search_anchor(item["markt"], item["produkt"]),
+                            )
                         )
                     st.html(uber_offer(item))
                     if item["warnung"]:
@@ -7442,6 +7605,12 @@ def main(db):
 .pr-tag,.pr-best,.pr-shop,.pr-type{display:inline-flex;align-items:center;padding:5px 10px;font-size:.81rem;font-weight:740;line-height:1.35;border-radius:10px}
 .pr-best{border:1px solid #f6d990;border-radius:30px}
 .pr-tag{background:#f3f4ed;color:#516251}
+.sale-season,.sale-actions{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;margin:4px 0}
+.sale-season span{background:#982d23;color:white;font-size:.81rem;font-weight:750;border-radius:20px;padding:5px 10px}
+.sale-actions>div{flex:1 1 155px;min-width:0}
+.stMain a.sale-link,.stMain a.sale-link:visited{color:#873617;background:#fff0d6;padding:8px 10px;border-radius:12px;font-weight:650;font-size:.9rem;overflow-wrap:anywhere}
+.stMain a.sale-link:hover{background:#ffe0a6}
+.sale-note{background:#fff8e9;border:1px solid #efcc86;border-left:5px solid #c25324;padding:15px;border-radius:16px;margin-bottom:8px}
 .pr-type{background:#e8f7ed;color:var(--pine)}
 .pr-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;justify-content:space-between}
 .pr-card{display:grid;gap:10px;overflow-wrap:anywhere;line-height:1.5}
