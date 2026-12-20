@@ -1,3 +1,4 @@
+
 from uuid import uuid4
 from threading import Thread
 from statistics import median
@@ -2941,6 +2942,283 @@ def fresh_cards(requested, local, offers, start):
                     st.html(uber_button(r[2], r[-1][0], *r[-1][2:]))
 
 
+# Vorrat: Packungsgröße und Modellpreise in Cent je Vertriebskanal.
+# Supermarkt / Discounter / Drogerie / Biomarkt. "-" = kein Vergleich.
+# Die Werte sind pflegbar über koeln_referenz. Keine Bestandsangaben.
+PANTRY_DATA = {
+    "Saaten": """Sesam,Sesamsaat,Sesamsamen,Sesamkörner,Sesam Saat,Sesam Samen|250 g|199 179 219 249
+Gerösteter Sesam,Röstsesam,Sesam geröstet|100 g|179 149 199 229
+Leinsamen,Leinsaat,Lein Samen,Flachssamen|500 g|199 169 219 249
+Chiasamen,Chia,Chia Samen,Chia Saat|200 g|249 199 249 299
+Sonnenblumenkerne,Sonnenblumenkern,Sonnenblumen Kerne|500 g|249 199 249 299
+Kürbiskerne,Kürbiskern,Kürbis Kerne|200 g|279 249 299 349
+Hanfsamen,Hanfsaat,Hanf Samen|150 g|349 299 369 399
+Blaumohn,Backmohn,Mohn,Mohnsamen|250 g|249 219 269 299
+Flohsamenschalen,Flohsamen Schalen|200 g|499 449 495 599
+Pinienkerne,Pinienkern,Pinien Kerne|50 g|299 269 325 379""",
+    "Nüsse": """Mandeln,Mandelkerne,Mandelkern,Mandel,Mandel Kerne|200 g|299 269 345 399
+Walnüsse,Walnuss,Walnusskerne,Walnusskern,Walnuss Kerne|200 g|299 269 349 399
+Haselnüsse,Haselnuss,Haselnusskerne,Haselnuss Kerne|200 g|329 299 399 449
+Cashewkerne,Cashews,Cashew,Cashewnüsse,Cashew Kerne|200 g|299 249 345 399
+Pistazien,Pistazie|250 g|449 399 549 599
+Pekannüsse,Pekannuss,Pekannusskerne|100 g|299 249 349 399
+Paranüsse,Paranuss,Paranusskerne|150 g|349 299 399 449
+Nussmix,Nussmischung,Nuss Mix|200 g|299 249 349 399
+Studentenfutter|200 g|229 199 269 299""",
+    "Gewürze": """Zimt,Zimtpulver,Ceylon Zimt,Cassia Zimt|40 g|129 99 179 229
+Zimtstangen,Zimtstange,Zimt Stangen|20 g|179 149 199 249
+Kurkuma,Kurkumapulver,Kurkuma Pulver,Curcuma,Turmeric,Gelbwurz|50 g|149 119 189 229
+Paprikapulver,Paprika Pulver,Paprikagewürz,Paprika edelsüß,Paprika rosenscharf,Edelsüß Paprika|50 g|129 99 169 219
+Kreuzkümmel,Kreuz Kümmel,Cumin,Kumin,Kreuzkümmelpulver|40 g|159 129 195 249
+Kümmel,Kümmelsamen|40 g|129 99 175 219
+Pfeffer,Schwarzer Pfeffer,Pfefferkörner,Pfefferkorn|50 g|179 149 225 269
+Curry,Currypulver,Curry Pulver|50 g|129 99 175 229
+Chiliflocken,Chili Flocken,Chilliflocken|30 g|149 119 195 249
+Chilipulver,Chili Pulver,Cayennepfeffer,Cayenne Pfeffer|40 g|149 119 195 249
+Knoblauchpulver,Knoblauchgranulat,Knoblauch Pulver|60 g|149 129 195 249
+Ingwerpulver,Ingwer Pulver|40 g|159 129 195 249
+Muskatnuss,Muskat,Muskatnüsse,Muskatpulver|15 g|199 169 249 299
+Oregano|15 g|129 99 169 219
+Thymian|20 g|129 99 169 219
+Basilikum|15 g|129 99 169 219
+Rosmarin|25 g|129 99 169 219
+Koriandersamen,Koriandersaat,Koriander Samen|35 g|159 129 199 249
+Lorbeerblätter,Lorbeerblatt|5 g|119 99 159 199
+Gewürznelken,Gewürznelke,Nelken|20 g|179 149 219 279""",
+    "Backzutaten": """Backpulver,Back Pulver|6 x 15 g|69 59 119 149
+Weinsteinbackpulver,Weinstein Backpulver|3 x 17 g|129 99 125 149
+Vanillezucker,Vanille Zucker,Bourbon Vanillezucker|3 x 8 g|159 129 165 199
+Vanillinzucker,Vanillin Zucker|10 x 8 g|79 69 99 119
+Hefe,Frischhefe,Backhefe,frische Hefe,Hefewürfel|42 g|19 15 - 49
+Trockenhefe,Trocken Hefe,Trockenbackhefe|3 x 7 g|89 79 125 149
+Natron,Speisenatron,Backnatron,Kaisernatron|50 g|79 69 95 129
+Speisestärke,Maisstärke,Mais Stärke,Speise Stärke|400 g|139 119 195 249
+Puderzucker,Puder Zucker,Staubzucker|250 g|69 59 99 149
+Rohrzucker,Rohrohrzucker|500 g|189 169 195 249
+Backkakao,Kakao zum Backen,Back Kakao|250 g|399 349 449 499
+Kuvertüre,Schokoladenkuvertüre,Blockschokolade|200 g|249 199 299 349
+Schokotropfen,Schokoladentropfen,Schoko Drops|100 g|179 149 219 249
+Kokosraspeln,Kokosflocken,Kokos Raspeln|200 g|169 149 199 249
+Rosinen,Sultaninen,Rosine|250 g|179 149 199 249
+Sahnesteif,Sahnefest,Sahne Steif|5 x 8 g|89 79 119 149
+Gelierzucker,Gelier Zucker|500 g|139 119 179 199
+Dinkelmehl,Dinkel Mehl|1 kg|179 149 195 229
+Roggenmehl,Roggen Mehl|1 kg|139 119 179 199
+Mandelmehl,Mandel Mehl|200 g|499 449 495 599""",
+    "Vorratsartikel": """Kichererbsen,Kichererbse|400 g|99 89 119 149
+Couscous,Cous Cous|500 g|179 149 195 249
+Bulgur|500 g|179 149 195 249
+Quinoa|500 g|349 299 375 449
+Hirse,Goldhirse|500 g|199 179 225 269
+Grieß,Weichweizengrieß,Hartweizengrieß,Weizengrieß|500 g|99 89 145 179
+Paniermehl,Semmelbrösel|400 g|119 99 159 199
+Tomatenmark,Tomaten Mark|200 g|129 109 155 179
+Passierte Tomaten,Tomaten passiert,Passata|500 g|99 89 129 159
+Kokosmilch,Kokos Milch|400 ml|179 149 195 229
+Gemüsebrühe,Brühpulver,Gemüse Brühe|150 g|149 129 195 249
+Sojasauce,Sojasoße,Soja Sauce|250 ml|199 169 265 349
+Apfelessig,Apfel Essig|500 ml|159 129 195 249
+Sesamöl,Sesam Öl|250 ml|399 349 445 499
+Tahin,Tahini,Sesammus,Sesampaste,Sesam Mus,Sesam Paste|250 g|349 299 345 399
+Erdnussmus,Erdnuss Mus|250 g|249 199 265 299
+Mandelmus,Mandel Mus|250 g|599 499 575 699
+Datteln,Dattel|200 g|199 179 245 299""",
+}
+FOOD_CHANNELS = (
+    CHANNELS[0] + ("tegut",),
+    CHANNELS[1],
+    CHANNELS[2],
+    ("Alnatura", "Denns"),
+)
+PANTRY = {}
+PANTRY_ALIASES = {}
+PANTRY_GROUPS = {}
+for group, lines in PANTRY_DATA.items():
+    members = set()
+    for line in lines.splitlines():
+        terms, size, values = line.split("|")
+        item = terms.split(",")[0]
+        members.add(item)
+        PANTRY[item] = group
+        for term in terms.split(","):
+            PANTRY_ALIASES[normal(term)] = item
+        # Eigener Wortgrenzen-Index statt unspezifischer Teilwortsuche.
+        PRODUCTS[item] = (DEPTS[4], "l" if size.endswith("ml") else "kg", set())
+        prices = {
+            chain: int(v)
+            for v, chains in zip(values.split(), FOOD_CHANNELS)
+            if v != "-"
+            for chain in chains
+        }
+        STANDARD_PREISE[item] = dict(menge=size, cent=prices)
+    PANTRY_GROUPS[normal(group)] = members
+for alias, parent in {
+    "gewuerz": "gewuerze",
+    "saat": "saaten",
+    "samen": "saaten",
+    "kerne": "saaten",
+    "nuss": "nuesse",
+    "backzutat": "backzutaten",
+    "backen": "backzutaten",
+    "samen und kerne": "saaten",
+}.items():
+    PANTRY_GROUPS[alias] = PANTRY_GROUPS[parent]
+
+
+def register_pantry():
+    # Dieselben Gebinde für Prospektvergleich und lokale Richtpreise.
+    for title in PANTRY:
+        entry = STANDARD_PREISE[title]
+        SIZES[title] = (entry["menge"], "")
+        quantity, unit = basis(entry["menge"])
+        for chain, cent in entry["cent"].items():
+            SEED.append(
+                (title, chain, "Kategorievergleich", unit, cent / 100 / quantity)
+            )
+
+
+# Flexion nur für explizite Merkmale. Ein unbekanntes Substantiv bleibt erhalten.
+ATTR_FORMS = {
+    "bio": r"bio|biologisch|oekologisch|oeko",
+    "geröstet": r"geroestet|roestfrisch",
+    "ungeröstet": r"ungeroestet",
+    "gemahlen": r"gemahlen|vermahlen",
+    "ungemahlen": r"ungemahlen",
+    "ungeschält": r"ungeschaelt",
+    "geschält": r"geschaelt",
+    "geschrotet": r"geschrotet",
+    "gehackt": r"gehackt",
+    "gehobelt": r"gehobelt|geblaettert",
+    "getrocknet": r"getrocknet",
+    "gesalzen": r"gesalzen",
+    "ungesalzen": r"ungesalzen",
+    "geräuchert": r"geraeuchert",
+    "naturbelassen": r"naturbelassen",
+    "ganz": r"ganz",
+    "fein": r"fein",
+    "grob": r"grob",
+    "schwarz": r"schwarz",
+    "weiß": r"weiss",
+    "edelsüß": r"edelsuess",
+    "rosenscharf": r"rosenscharf",
+}
+ATTR_INDEX = {
+    stem + ending: feature
+    for feature, stems in ATTR_FORMS.items()
+    for stem in stems.split("|")
+    for ending in (
+        ("",) if stem in {"bio", "oeko"} else ("", "e", "en", "em", "es", "er")
+    )
+}
+PANTRY_INDEX = re.compile(
+    r"\b(?:"
+    + "|".join(map(re.escape, sorted(PANTRY_ALIASES, key=len, reverse=True)))
+    + r")\b"
+)
+# Verhindert z. B. Sesambrötchen, Zimt-Tee und Schokolade mit Mandeln.
+OTHER_FOOD = re.compile(
+    r"\b(?:brot|broetchen|bagel|knaeckebrot|cracker|stangen|kekse?|riegel|schokolade|schoko|muesli|joghurt|milch|drink|tee|kaffee|saft|bier|chips|eis|kuchen|pralinen|aufstrich|baguette|pizza|suppe|tofu|nudeln|pesto|shampoo|seife|duschgel|creme|kapseln|tabletten|bonbons?|bonbon|granola|waffeln?|gebaeck|likoer|parfuem|schnecken?|pudding|sauce|sosse|oel|butter|kaese|wurst|bratwurst)\b"
+)
+
+
+@lru_cache(maxsize=4096)
+def food_words(text):
+    key = normal(MENGE.sub(" ", text))
+    key = re.sub(r"\b(?:dmbio|enerbio|rewe bio|bioland|naturland|oeko)\b", "bio", key)
+    key = re.sub(
+        r"\bbio(?=(?:sesam|chia|lein|sonnenblumen|kuerbis|mandel|walnuss|walnuesse|zimt|kurkuma|paprika|kreuzkuemmel|hefe|milch|zitrone|mehl|eier|hafer|hanf|reis|nuess)\w*\b)",
+        "bio ",
+        key,
+    )
+    key = re.sub(r"\b(?:nicht geroestet|ohne roestung)\b", "ungeroestet", key)
+    key = re.sub(r"\b(?:nicht geschaelt|mit schale)\b", "ungeschaelt", key)
+    key = re.sub(r"\b(?:nicht gesalzen|ohne salz)\b", "ungesalzen", key)
+    key = re.sub(r"\b(?:nicht gemahlen|ganze koerner)\b", "ungemahlen", key)
+    key = re.sub(r"\b(?:geroestet|roest)sesam\b", "geroestet sesam", key)
+    key = re.sub(r"\b(?:gem|gemahl)\b", "gemahlen", key)
+    words = key.split()
+    attrs = frozenset(ATTR_INDEX[w] for w in words if w in ATTR_INDEX)
+    core = " ".join(
+        w
+        for i, w in enumerate(words)
+        if w not in ATTR_INDEX
+        and not (
+            w == "und"
+            and 0 < i < len(words) - 1
+            and words[i - 1] in ATTR_INDEX
+            and words[i + 1] in ATTR_INDEX
+        )
+    )
+    return key, core, attrs
+
+
+def variant(item, attrs):
+    if item == "Sesam" and "geröstet" in attrs:
+        return "Gerösteter Sesam"
+    return item
+
+
+@lru_cache(maxsize=4096)
+def pantry_product(text):
+    key, core, attrs = food_words(text)
+    for words in (key, core):
+        if words in PANTRY_ALIASES:
+            return variant(PANTRY_ALIASES[words], attrs)
+    for words in (key, core):
+        match = PANTRY_INDEX.search(words)
+        if not match:
+            continue
+        rest = words[: match.start()] + " " + words[match.end() :]
+        if OTHER_FOOD.search(rest) or has(rest, "mit") or PANTRY_INDEX.search(rest):
+            continue
+        if re.search(
+            r"\b(?:frische?|frischer|frisches|topf|pflanze|bund)\b", rest
+        ) and match[0] in ("basilikum", "rosmarin", "thymian", "oregano", "kurkuma"):
+            continue
+        return variant(PANTRY_ALIASES[match[0]], attrs)
+
+
+@lru_cache(maxsize=2048)
+def pantry_targets(text):
+    key, core, attrs = food_words(text)
+    if core in PANTRY_GROUPS:
+        return frozenset(PANTRY_GROUPS[core])
+    item = PANTRY_ALIASES.get(key) or PANTRY_ALIASES.get(core)
+    if item:
+        return frozenset([variant(item, attrs)])
+    return frozenset()
+
+
+def pantry_match(query, name, amount=""):
+    wanted = pantry_targets(query)
+    key, core, attrs = food_words(query)
+    if not wanted and (not attrs or key in DG):
+        return None
+    product, base, found = food_words(name)
+    if not attrs <= found:
+        return False
+    if (size := basis(query)) and size != (basis(amount) or basis(name)):
+        return False
+    if wanted:
+        item = category(name)
+        if item == "Gerösteter Sesam" and "Sesam" in wanted:
+            item = "Sesam"
+        if item not in wanted:
+            return False
+        for word in ("ceylon", "cassia", "bourbon"):
+            if has(key, word) and not has(product, word):
+                return False
+        return True
+    if not core:
+        return False
+    if core == "milch":
+        return category(name) == "Milch"
+    if not all(has(base, word) for word in core.split()):
+        # Andere Kataloge dürfen weiterhin ihre eigenen Synonyme anwenden.
+        return None
+    return True
+
+
 @lru_cache(maxsize=8192)
 def category(text):
     if item := nf_item(text):
@@ -2948,8 +3226,10 @@ def category(text):
     if martini_name(text):
         return "Martini"
     drink = beverage(drinkkey(text))
-    if drink:
+    if drink and not (drink == "Kakaopulver" and pantry_product(text) == "Backkakao"):
         return drink
+    if item := pantry_product(text):
+        return item
     s = norm(text)
     if normal(text) in (
         "bio zitronen",
@@ -2985,6 +3265,10 @@ def category(text):
 
 
 def targets(q):
+    if items := pantry_targets(q):
+        return set(items)
+    if normal(q) == "vorrat":
+        return set(GROUPS["vorrat"].split()) | set(PANTRY)
     if items := nf_targets(q):
         return items
     if items := fresh_targets(q):
@@ -3000,6 +3284,19 @@ def targets(q):
 
 
 def matches(q, name, k):
+    if (answer := pantry_match(q, name)) is not None:
+        return answer
+    if k in PANTRY and normal(q) in (
+        "paprika",
+        "tomaten",
+        "milch",
+        "zucker",
+        "mehl",
+        "mais",
+        "mandel",
+        "kaese",
+    ):
+        return False
     if items := fresh_targets(q):
         item = frisch_id(name)
         if item:
@@ -4072,6 +4369,7 @@ PREIS = re.compile(
 
 
 OLD_PRODUCE = expand_references()
+register_pantry()
 # Bestehende Referenzdaten bleiben für die Vergleiche in SQLite pflegbar.
 for item in ("Milch", "Kaffee", "Kölsch", "Pfefferminztee"):
     tea = item == "Pfefferminztee"
@@ -4108,6 +4406,21 @@ def spalten(text):
         yield None
 
 
+def pantry_line(text, require_size=False):
+    if pantry_product(text):
+        return True
+    # Bei unbekannten Waren können Merkmal und Warengruppe den PDF-Import
+    # unterstützen. Vor der Übernahme müssen eine Menge und ein Preis vorliegen.
+    if require_size and not basis(text):
+        return False
+    key, core, attrs = food_words(text)
+    return bool(
+        core
+        and len(core.split()) <= 10
+        and (attrs or similar_group(text) != "Alltagsartikel")
+    )
+
+
 def lesen(daten):
     zeilen = []
     for seite in PdfReader(io.BytesIO(daten)).pages:
@@ -4127,7 +4440,11 @@ def lesen(daten):
             block = (block + " " + z).strip()
             while p := PREIS.search(block):
                 links, block = block[: p.start()], block[p.end() :]
-                if not WARE.search(links) and nf_item(links) not in MODE_ITEMS:
+                if (
+                    not WARE.search(links)
+                    and nf_item(links) not in MODE_ITEMS
+                    and not pantry_line(links, require_size=True)
+                ):
                     continue
                 m = MENGE.search(links)
                 menge = (
@@ -4153,7 +4470,9 @@ def lesen(daten):
                 zeilen.append(f"{name.replace(';', ' ')}; {menge}; {preis}")
             block = (
                 block[-180:]
-                if WARE.search(block) or nf_item(block) in MODE_ITEMS
+                if WARE.search(block)
+                or nf_item(block) in MODE_ITEMS
+                or pantry_line(block)
                 else ""
             )
     return "\n".join(dict.fromkeys(zeilen))
@@ -5258,7 +5577,9 @@ def nf_description(chain, title):
     return f"{brand} {title} · {entry['menge']}"
 
 
-def standard_cards(start, title, size, prices, *, direct=False, nonfood=False):
+def standard_cards(
+    start, title, size, prices, *, direct=False, nonfood=False, search_term=None
+):
     rows = standard_rows(start, st.session_state.get("filialen", FILIALEN), prices)
     if not rows:
         return False
@@ -5285,9 +5606,10 @@ def standard_cards(start, title, size, prices, *, direct=False, nonfood=False):
             url = route(start, dict(lat=y, lon=x), "walking")
             km = f"{distance:.2f}".replace(".", ",")
             product = nf_description(chain, title) if nonfood else f"{title} · {size}"
+            search = search_anchor(chain, search_term) if search_term else ""
             html.append(
                 f'<section class="pr-card pr-standard"><div class="pr-row">{shop_badge(chain)}<strong>{euro(cents)}</strong></div>'
-                f"<b>{escape(product)}</b>"
+                f"<b>{escape(product)}</b>{search}"
                 f"<small>📍 {km} km · {escape(shop_street(chain, street, y, x))}, {escape(city)}</small>"
                 f'<div class="pr-travel"><a class="pr-walk" href="{url}" target="_blank" rel="noopener noreferrer">Fußweg</a>'
                 f"{uber_button(chain, street, y, x)}</div></section>"
@@ -5297,6 +5619,8 @@ def standard_cards(start, title, size, prices, *, direct=False, nonfood=False):
 
 
 def passt(wort, a):
+    if (answer := pantry_match(wort, a["produkt"], a["menge"])) is not None:
+        return answer
     match = nf_match(
         wort, a["produkt"], a.get("kategorie") if isinstance(a, dict) else ""
     )
@@ -5336,6 +5660,267 @@ def passt(wort, a):
             if has(drinkkey(text), "dose"):
                 text += " Einzeldose"
     return matches(wort, text, k)
+
+
+# Nur beim Anklicken wird der einzelne Suchbegriff an die externe Seite übergeben.
+STORE_SEARCH = {
+    "REWE": ("https://www.rewe.de/suche/uebersicht", "searchTerm"),
+    "dm": ("https://www.dm.de/search", "query"),
+    "Rossmann": ("https://www.rossmann.de/de/search/", "text"),
+    "Lidl": ("https://www.lidl.de/q/search", "q"),
+    "Kaufland": ("https://www.kaufland.de/s/", "search_value"),
+}
+STORE_DOMAINS = {
+    "EDEKA": "edeka.de",
+    "ALDI": "aldi.de",
+    "ALDI NORD": "aldi-nord.de",
+    "ALDI SÜD": "aldi-sued.de",
+    "Netto": "netto-online.de",
+    "Penny": "penny.de",
+    "Globus": "globus.de",
+    "Norma": "norma-online.de",
+    "HIT": "hit.de",
+    "tegut": "tegut.com",
+    "Alnatura": "alnatura.de",
+    "Denns": "denns-biomarkt.de",
+    "Müller": "mueller.de",
+}
+
+
+def store_search(chain, query):
+    if chain in STORE_SEARCH:
+        url, param = STORE_SEARCH[chain]
+        return url + "?" + urlencode({param: query})
+    domain = STORE_DOMAINS.get(chain)
+    return "https://www.google.de/search?" + urlencode(
+        {"q": ("site:" + domain if domain else chain) + " " + query}
+    )
+
+
+def search_anchor(chain, query):
+    label = (
+        "Bei " + chain + " suchen" if chain in STORE_SEARCH else "Websuche · " + chain
+    )
+    return f'<a href="{escape(store_search(chain, query))}" target="_blank" rel="noopener noreferrer nofollow">{escape(label)} ↗</a>'
+
+
+# Vergleichsgruppen für Artikel ohne eigenen Datensatz. Hier wird weder ein
+# Filialpreis erzeugt noch ein neuer Artikel in die gemeinsame Datenbank geschrieben.
+SIMILAR_FOODS = (
+    (
+        r"\b\w*(?:shampoo|seife|duschgel|creme|lotion|balsam|zahnpasta|zahncreme|deo|deodorant|spuelung|pflege|conditioner|sonnenmilch|zahnseide)\b",
+        "Körperpflege",
+    ),
+    (
+        r"\b\w*(?:reiniger|waschmittel|spuelmittel|putzmittel|putztuch|entkalker|spueltabs)\b",
+        "Reinigung",
+    ),
+    (r"\b\w*(?:samen|saat|saaten|kerne|kern|schalen|leinsaat|sesam|mohn)\b", "Saaten"),
+    (r"\b\w*(?:nuss|nuesse|mandeln|pistazien|cashews|nussmix)\b", "Nüsse"),
+    (
+        r"\b\w*(?:zucker|mehl|staerke|hefe|backmittel|backpulver|streusel|gelatine|kakao|aroma|sirup|sauerteig|backmischung|glasur|marzipan|agar|pektin)\b",
+        "Backzutaten",
+    ),
+    (
+        r"\b\w*(?:gewuerz|gewuerze|gewuerzmischung|masala|pulver|pfeffer|zimt|kuemmel|kraeuter|salz|chili|kardamom|cardamom|anis|safran|sumach|sumak|bockshornklee|piment|galgant|dill|majoran|estragon|kerbel|salbei|bohnenkraut|koriander|fenchel|chilli|zaatar|vanille|nelken|edelsuess)\b",
+        "Gewürze",
+    ),
+    (r"\b\w*(?:oel|essig|sauce|sosse|saft|milch|drink|sirup)\b", "Flüssiger Vorrat"),
+    (
+        r"\b\w*(?:fruechte|beeren|gemuese|obst|salat|wurst|kaese|fleisch|filet|fisch|steak|quark|joghurt|tofu|tempeh|schinken|pilze|butter|eier)\b",
+        "Frischeartikel",
+    ),
+    (
+        r"\b\w*(?:flocken|getreide|graupen|weizen|griess|bohnen|erbsen|linsen|reis|nudeln|pasta|hirse|amaranth|amaranthpops|muesli|bulgur|cerealien|dinkel|brot|cracker|paste|mus|konserve)\b",
+        "Vorratsartikel",
+    ),
+)
+# Modellspannen pro Vergleichspackung, keine behauptete Größe des gesuchten Artikels.
+RANGE_EXAMPLES = {
+    "Saaten": (
+        "Sesam",
+        "Leinsamen",
+        "Chiasamen",
+        "Sonnenblumenkerne",
+        "Kürbiskerne",
+        "Hanfsamen",
+    ),
+    "Nüsse": ("Mandeln", "Walnüsse", "Haselnüsse", "Cashewkerne", "Pistazien"),
+    "Gewürze": (
+        "Zimt",
+        "Kurkuma",
+        "Paprikapulver",
+        "Kreuzkümmel",
+        "Pfeffer",
+        "Muskatnuss",
+    ),
+    "Backzutaten": (
+        "Backpulver",
+        "Vanillezucker",
+        "Trockenhefe",
+        "Speisestärke",
+        "Rohrzucker",
+        "Dinkelmehl",
+    ),
+    "Flüssiger Vorrat": ("Kokosmilch", "Apfelessig", "Sojasauce", "Sesamöl"),
+    "Vorratsartikel": (
+        "Couscous",
+        "Kichererbsen",
+        "Quinoa",
+        "Tomatenmark",
+        "Bulgur",
+        "Hirse",
+    ),
+    "Alltagsartikel": (
+        "Sesam",
+        "Kichererbsen",
+        "Quinoa",
+        "Pfeffer",
+        "Mandeln",
+        "Backpulver",
+    ),
+}
+# Vergleichspreise pro handelsüblicher Packung in Cent, nach FOOD_CHANNELS.
+OTHER_RANGES = {
+    "Körperpflege": ((129, 499), (99, 399), (95, 495), None),
+    "Reinigung": ((129, 449), (99, 399), (95, 395), None),
+    "Frischeartikel": ((129, 499), (99, 449), None, (189, 599)),
+}
+
+
+def similar_group(query):
+    key, core, attrs = food_words(query)
+    if item := pantry_product(query):
+        return PANTRY[item]
+    for pattern, group in SIMILAR_FOODS:
+        if re.search(pattern, key):
+            return group
+    if "gemahlen" in attrs:
+        return "Gewürze"
+    if attrs & {"ungeschält", "geschält", "geröstet", "geschrotet"}:
+        return "Saaten"
+    return "Alltagsartikel"
+
+
+def model_ranges(query):
+    group = similar_group(query)
+    if group in OTHER_RANGES:
+        return group, {
+            c: span
+            for chains, span in zip(FOOD_CHANNELS, OTHER_RANGES[group])
+            if span
+            for c in chains
+        }
+    prices = {}
+    for choices in FOOD_CHANNELS:
+        for c in choices:
+            refs = [
+                STANDARD_PREISE[k]["cent"][c]
+                for k in RANGE_EXAMPLES[group]
+                if c in STANDARD_PREISE[k]["cent"]
+            ]
+            if refs:
+                prices[c] = (min(refs), max(refs))
+    return group, prices
+
+
+def nearby_estimates(start, query, item, choices):
+    if item:
+        group = PANTRY[item]
+        size = pack_title(item)
+        # Zuerst lokale, ggf. manuell gepflegte SQLite-Werte verwenden.
+        rates = {c: rate for rate, c, *_ in reversed(choices.get(item, ())) if c != "*"}
+        prices = {c: pack_cents(item, rate) for c, rate in rates.items()}
+    else:
+        group, spans = model_ranges(query)
+        prices = {c: lo for c, (lo, hi) in spans.items()}
+    rows = standard_rows(start, st.session_state.get("filialen", []), prices)
+    if not rows:
+        possible = STANDARD_PREISE[item]["cent"] if item else prices
+        links = [
+            search_anchor(c, query)
+            for c in ("REWE", "dm", "Rossmann", "Lidl")
+            if c in possible
+        ]
+        low, high = (
+            (min(possible.values()), max(possible.values()))
+            if item
+            else (
+                min(lo for lo, _ in spans.values()),
+                max(hi for _, hi in spans.values()),
+            )
+        )
+        unit = pack_title(item) if item else "Vergleichspackung"
+        st.caption(
+            f"Keine passende Filiale in den geladenen 5-km-Daten. Überregionaler Richtwert für {group} · {euro(low)} – {euro(high)} je {unit}."
+        )
+        st.html(" · ".join(links))
+        return
+    if item:
+        st.caption(f"{group} · Richtpreis für {item} · {size}")
+        if food_words(query)[2] - (
+            {"geröstet"} if item == "Gerösteter Sesam" else set()
+        ) or (basis(query) and basis(query) != basis(size)):
+            st.caption(
+                "Vergleich mit der Standardpackung. Die angefragte Variante oder Packungsgröße kann abweichen."
+            )
+    else:
+        st.caption(
+            f"Kein eigener Katalogpreis. Die Preisspanne bezieht sich auf ähnliche Artikel der Gruppe „{group}“ pro Packung."
+        )
+        if group in RANGE_EXAMPLES:
+            st.caption("Vergleichsartikel · " + ", ".join(RANGE_EXAMPLES[group]))
+    cards = []
+    for cent, dist, chain, street, town, y, x in rows:
+        if item:
+            price = "ca. " + euro(cent)
+            subtitle = size + " · " + unit_label(rates[chain], PRODUCTS[item][1])
+        else:
+            lo, hi = spans[chain]
+            price = euro(lo) + " – " + euro(hi)
+            subtitle = f"Richtspanne · {group} pro Packung"
+        km = f"{dist:.2f}".replace(".", ",")
+        url = route(start, dict(lat=y, lon=x), "walking")
+        cards.append(
+            f'<section class="pr-card pr-standard"><div class="pr-row">{shop_badge(chain)}<strong>{escape(price)}</strong></div>'
+            f"<small>{escape(subtitle)}</small>"
+            f"<small>📍 {km} km · {escape(shop_street(chain, street, y, x))}, {escape(town)}</small>"
+            f"<div>{search_anchor(chain, query)}</div>"
+            f'<div class="pr-travel"><a class="pr-walk" href="{url}" target="_blank" rel="noopener noreferrer">Fußweg</a>'
+            f"{uber_button(chain, street, y, x)}</div></section>"
+        )
+    st.html("".join(cards))
+
+
+def estimated_products(start, requests_by_product, choices):
+    if not requests_by_product:
+        return
+    st.subheader("Richtpreise und Händlersuche")
+    st.caption(
+        "Nächste Filiale je Kette im 5-km-Umkreis. Die Richtwerte sind keine bestätigten Filialpreise. Sie zählen nicht zur Einkaufssumme. Bitte prüfe das Sortiment über den Suchlink."
+    )
+    for i, (query, item) in enumerate(requests_by_product):
+        if len(requests_by_product) > 3:
+            if item:
+                cents = [
+                    pack_cents(item, rate)
+                    for rate, c, *_ in choices.get(item, ())
+                    if c != "*"
+                ]
+                label = f"{query} · {pack_title(item)}" + (
+                    f" · ab ca. {euro(min(cents))}" if cents else ""
+                )
+            else:
+                group, spans = model_ranges(query)
+                label = f"{query} · {group}"
+            # Der Expander interpretiert Markdown. Nutzereingaben bleiben Klartext.
+            safe = re.sub(r"([\\`*_{}\[\]()<>#|!~])", r"\\\1", label)
+            with st.expander(safe, key=f"pantry_{i}", on_change="rerun") as panel:
+                if panel.open:
+                    nearby_estimates(start, query, item, choices)
+        else:
+            st.html(f'<b class="pr-title">{escape(query)}</b>')
+            nearby_estimates(start, query, item, choices)
 
 
 def mode_flyers(db, heute, start, filterwahl):
@@ -5442,13 +6027,38 @@ def einkauf(db, heute, start, liste, filterwahl):
     details = []
     mode_queries = set()
     mode_deals = {}
-    for wort in dict.fromkeys(
-        s.strip().casefold() for s in liste.splitlines() if s.strip()
-    ):
+    suggestions = {}
+    search_terms = {}
+    original = {}
+    for line in liste.splitlines():
+        if line.strip():
+            original.setdefault(line.strip().casefold(), line.strip())
+    for wort, typed in original.items():
         treffer = [(a, km) for a, km in lokal if passt(wort, a)]
         angebote = [
             (a, d) for a, d in treffer if a["art"] in (WOCHE, AKTION, "Kurzaktion")
         ]
+        food = pantry_targets(wort)
+        if normal(wort) == "vorrat":
+            food = frozenset(PANTRY)
+        if not food and not treffer and (base := category(wort)) in PANTRY:
+            food = frozenset({base})
+        if food:
+            for title in sorted(food):
+                offered = [a for a, _ in angebote if a["gruppe"] == title]
+                if not offered or (
+                    title in refs
+                    and all(
+                        a["grund"] is not None and a["grund"] > refs[title][0]
+                        for a in offered
+                    )
+                ):
+                    link_term = typed if len(food) == 1 else title
+                    if len(food) > 1 and food_words(wort)[2]:
+                        link_term = title + " " + " ".join(sorted(food_words(wort)[2]))
+                    suggestions[link_term, title] = None
+            if not treffer and normal(wort) != "vorrat":
+                continue
         nf = nf_targets(wort)
         if nf and nf <= MODE_ITEMS:
             mode_queries.update(nf & MODE_ITEMS)
@@ -5494,6 +6104,16 @@ def einkauf(db, heute, start, liste, filterwahl):
                 continue
             if k not in refs:
                 continue
+            if (
+                not treffer
+                and len(gruppen - {None}) == 1
+                and normal(typed) != normal(k)
+            ):
+                search_terms[k] = typed
+            if k in PANTRY and food:
+                # Bereits als lokale Vergleichskarte eingeplant. Ein teures
+                # Angebot behält den Grundpreisvergleich auf seiner Karte.
+                continue
             if not any(better_ad(a, k, refs[k][0]) for a, _ in treffer):
                 tipps[k] = choices[k]
                 if not any(a["gruppe"] == k for a, _ in angebote):
@@ -5501,7 +6121,7 @@ def einkauf(db, heute, start, liste, filterwahl):
         if not treffer:
             if wanted or tea_groups & packs.keys():
                 continue
-            if wort in standard:
+            if wort in standard or food:
                 continue
             fehlend.append(wort)
             continue
@@ -5644,6 +6264,7 @@ def einkauf(db, heute, start, liste, filterwahl):
                         chain: pack_cents(k, rate)
                         for rate, chain, *_ in reversed(options)
                     },
+                    search_term=search_terms.get(k),
                 )
     if len(requested) > 1:
         fresh_cards(requested, fresh, lokal, start)
@@ -5733,11 +6354,11 @@ def einkauf(db, heute, start, liste, filterwahl):
     )
     if mode_queries:
         local_fashion(start)
-    if fehlend:
-        st.info(
-            "Weder Angebot noch passender Standardpreis innerhalb von 5 km für "
-            + ", ".join(fehlend)
-        )
+    for wort in fehlend:
+        query = original[wort]
+        if normal(query):
+            suggestions[query, None] = None
+    estimated_products(start, suggestions, choices)
 
 
 STANDARD = START
@@ -6357,6 +6978,10 @@ def legal_footer():
             st.write(
                 "Anzeige / Affiliate-Link · Bei einer qualifizierten Fahrt über den Uber-Link kann ich eine Provision erhalten."
             )
+        st.markdown("**Produktsuche bei Händlern**")
+        st.write(
+            "Wenn du einen Suchlink anklickst, erhält der Händler oder bei „Websuche“ Google den angezeigten Suchbegriff und deine IP-Adresse. Die Suchlinks enthalten keine Standortkoordinaten. Onlinepreise und das Sortiment der Filiale können voneinander abweichen."
+        )
         st.markdown("**Fahrten mit Uber**")
         st.write(
             "Wenn du auf „🚕 Mit Uber hinfahren“ klickst, öffnest du eine externe Seite oder die App von Uber (Uber Technologies Inc. / Uber B.V.). "
@@ -6600,3 +7225,4 @@ if __name__ == "__main__":
     with closing(sqlite3.connect(DB, timeout=15)) as db:
         db.row_factory = sqlite3.Row
         main(db)
+
