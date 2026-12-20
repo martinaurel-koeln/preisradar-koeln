@@ -31,8 +31,7 @@ from pypdf import PdfReader
 
 # Partnerlinks · Leer lassen, um die jeweilige Anzeige auszublenden.
 # Amazon-Suche z. B. https://www.amazon.de/s?tag=DEINE-ID-21
-AMAZON_PARTNER_URL = "https://" + "www.amazon.de/s?tag=preisradar03-21"
-
+AMAZON_PARTNER_URL = ""
 AWIN_PARTNER_URL = ""
 
 DB = Path(__file__).with_name("preise.db")
@@ -901,7 +900,37 @@ CATALOG = """1|Mandarinen Mandarine|kg|0:2.49 1:2.29
 8|Fruchtgummi Gummibärchen|kg|1:4.95
 8|Erdnüsse|kg|0:4.95
 8|Salzstangen|kg|6:3.96"""
-PRODUCTS = {}
+# Modellwerte in Cent je Flasche. Keine bestätigten Filialpreise.
+STANDARDPREISE = {
+    "Martini": {
+        "menge": "0,75 l",
+        "cent": {
+            "REWE": 799,
+            "EDEKA": 799,
+            "Kaufland": 749,
+            "Netto": 749,
+            "Penny": 749,
+            "Lidl": 749,
+            "ALDI SÜD": 749,
+            "ALDI NORD": 749,
+            "ALDI": 749,
+        },
+    }
+}
+
+
+def martini_name(text):
+    return bool(
+        re.search(r"\bmartini\b", text, re.I)
+        and not re.search(
+            r"\b(espresso|cocktail|prosecco|asti|sekt|spumante|brut|floreale|vibrante|spritz|gläser|glas)\b",
+            text,
+            re.I,
+        )
+    )
+
+
+PRODUCTS = {"Martini": (DEPTS[6], "l", {"martini"})}
 SEED = []
 for line in CATALOG.splitlines():
     d, words, unit, values = line.split("|")
@@ -1412,7 +1441,7 @@ def tea_packs(db, auswahl):
     return packs
 
 
-def tea_prices(db, requested, packs, start, today):
+def tea_prices(db, requested, packs, start, today, active):
     if not requested:
         return
     delivery = []
@@ -1472,6 +1501,13 @@ def tea_prices(db, requested, packs, start, today):
         reference_card(
             k, b, c, euro(cent), size, target, dist, source, stamp, start, detail
         )
+        if k not in active:
+            standard_cards(
+                start,
+                k,
+                size,
+                {chain: price for price, _, chain, *_ in reversed(options)},
+            )
         with st.expander(f"{k} · {len(options)} Ketten vergleichen"):
             for price, d, chain, brand, ziel, src, day in options:
                 st.write(f"**{chain} · {brand} · ca. {euro(price)}**")
@@ -2287,6 +2323,16 @@ def fresh_cards(requested, local, offers, start):
                 best = next((r for r in options if bool(r[4]) == sb), None)
                 if best:
                     fresh_line(best)
+            if not any(a["art"] in (WOCHE, AKTION, "Kurzaktion") for a, _ in actual):
+                for kind, grams in sorted({(r[3], r[5]) for r in options}):
+                    prices = {
+                        r[2]: r[6]
+                        for r in reversed(options)
+                        if (r[3], r[5]) == (kind, grams)
+                    }
+                    standard_cards(
+                        start, f"{k} · {kind} · {grams} g", f"{grams} g", prices
+                    )
             with st.expander(
                 "Alle Richtwerte und Routen",
                 key="fresh_more_" + normal(k),
@@ -2301,6 +2347,8 @@ def fresh_cards(requested, local, offers, start):
 
 @lru_cache(maxsize=8192)
 def category(text):
+    if martini_name(text):
+        return "Martini"
     drink = beverage(drinkkey(text))
     if drink:
         return drink
@@ -4001,18 +4049,8 @@ def export(korb, fehlend, gesamt, rest, hints=None):
         zeilen += ["", "Ohne Angebot: " + ", ".join(fehlend)]
     zeilen += ["", f"Gesamt {euro(gesamt)} · Offen {euro(rest)}"]
     text = "\n".join(zeilen)
-    st.caption(
-        "Text markieren und in WhatsApp oder Notizen einfügen. "
-        "Alternativ als Textdatei auf dem Handy speichern."
-    )
+    st.caption("Text kopieren und in WhatsApp oder Notizen einfügen.")
     st.code(text, language=None, wrap_lines=True)
-    st.download_button(
-        "Einkaufszettel als TXT speichern",
-        text.encode("utf-8-sig"),
-        file_name="Einkaufszettel.txt",
-        mime="text/plain",
-        on_click="ignore",
-    )
 
 
 def reset():
@@ -4064,14 +4102,11 @@ def chip_action(item):
 def edit_list():
     s = st.session_state
     s.pop("browse", None)
-    if "saved_list" not in s:
-        liste_speichern()
 
 
 def use_list():
     st.session_state.pop("saved_list", None)
     st.session_state.pop("browse", None)
-    liste_speichern()
 
 
 def quick_start():
@@ -4098,7 +4133,7 @@ def quick_start():
                 args=("back",),
             )
             if s.get("browse") != 5 and s.zettel != s.saved_list:
-                st.button("Als Liste speichern", on_click=use_list)
+                st.button("Für diese Sitzung übernehmen", on_click=use_list)
 
 
 def shop_badge(chain):
@@ -4256,10 +4291,74 @@ SYNONYME = {
 }
 
 
+def standard_key(query):
+    name = normal(MENGE.sub(" ", query))
+    if re.fullmatch(
+        r"(?:wermut )?martini(?: bianco| rosso| rosato| extra dry| fiero| wermut)?",
+        name,
+    ):
+        return "Martini"
+    return None
+
+
+def standard_rows(start, stores, prices):
+    rows = []
+    for chain, street, city, lat, lon in dict.fromkeys(map(tuple, stores)):
+        if chain not in prices:
+            continue
+        distance = haversine(start, (lat, lon))
+        if distance <= RADIUS:
+            rows.append((prices[chain], distance, chain, street, city, lat, lon))
+    return sorted(rows)
+
+
+def standard_cards(start, title, size, prices, *, direct=False):
+    rows = standard_rows(start, st.session_state.get("filialen", FILIALEN), prices)
+    if not rows:
+        return False
+    st.caption("Regulärer Standardpreis – aktuell kein Sonderangebot")
+    label = f"{title} · {size} · {len(rows)} Filiale" + ("n" if len(rows) != 1 else "")
+    if direct:
+        st.write(label)
+        st.caption(
+            "Modellwerte je Kette für die gewählte Suche. Preis und Verfügbarkeit vor Ort können abweichen. Nicht in der Einkaufssumme."
+        )
+        panel = st.container(height=350 if len(rows) > 4 else "content")
+    else:
+        panel = st.expander(label, on_change="rerun", key="standard_" + title)
+        if not panel.open:
+            return True
+    with panel:
+        html = []
+        for cents, distance, chain, street, city, y, x in rows:
+            url = route(start, dict(lat=y, lon=x), "walking")
+            km = f"{distance:.2f}".replace(".", ",")
+            html.append(
+                f'<section class="pr-card"><div class="pr-row">{shop_badge(chain)}<strong>{euro(cents)}</strong></div>'
+                f"<small>{escape(size)} · {escape(street)}, {escape(city)}</small>"
+                f'<small>📍 {km} km Luftlinie · <a href="{url}" target="_blank" rel="noopener noreferrer">Fußweg</a></small></section>'
+            )
+        st.html("".join(html))
+    return True
+
+
 def passt(wort, a):
     name = a["produkt"]
     text = name + " " + a["menge"]
     key = normal(wort)
+    if standard_key(wort) == "Martini":
+        if not martini_name(name):
+            return False
+        variant = (
+            normal(MENGE.sub(" ", wort))
+            .replace("martini", "")
+            .replace("wermut", "")
+            .strip()
+        )
+        size = basis(wort)
+        return (not variant or has(normal(name), variant)) and (
+            not size or size == (basis(a["menge"]) or basis(name))
+        )
     if key in SYNONYME:
         produkt = normal(name)
         if key == "vollmilch" and re.search(
@@ -4334,11 +4433,26 @@ def einkauf(db, heute, start, liste, filterwahl):
     korb, fehlend, summen = [], [], {}
     gesamt = rest = sparen = vergleichbar = 0
     tipps = {}
+    standard = {}
+    ohne_aktion = set()
     details = []
     for wort in dict.fromkeys(
         s.strip().casefold() for s in liste.splitlines() if s.strip()
     ):
         treffer = [(a, km) for a, km in lokal if passt(wort, a)]
+        angebote = [
+            (a, d) for a, d in treffer if a["art"] in (WOCHE, AKTION, "Kurzaktion")
+        ]
+        if angebote:
+            treffer = angebote
+        elif (item := standard_key(wort)) and basis(wort) in (
+            None,
+            basis(STANDARDPREISE[item]["menge"]),
+        ):
+            standard[wort] = STANDARDPREISE[item]
+            treffer = [(a, d) for a, d in treffer if a["art"] == "Vor Ort"]
+            if not treffer:
+                continue
         wanted = fresh_targets(wort)
         requested.update(wanted)
         gruppen = targets(wort) | {a["gruppe"] for a, _ in treffer}
@@ -4365,6 +4479,8 @@ def einkauf(db, heute, start, liste, filterwahl):
                 continue
             if not any(better_ad(a, k, refs[k][0]) for a, _ in treffer):
                 tipps[k] = choices[k]
+                if not any(a["gruppe"] == k for a, _ in angebote):
+                    ohne_aktion.add(k)
         if not treffer:
             if wanted or tea_groups & packs.keys():
                 continue
@@ -4420,6 +4536,12 @@ def einkauf(db, heute, start, liste, filterwahl):
             args=("back",),
             icon=":material/undo:",
         )
+    for query, entry in standard.items():
+        title = normal(MENGE.sub(" ", query)).title()
+        if not standard_cards(start, title, entry["menge"], entry["cent"], direct=True):
+            st.info(
+                f"{title} · Keine Filiale mit hinterlegtem Standardpreis innerhalb von 5 km."
+            )
     if tipps:
         st.subheader("Eigenmarken und Richtwerte im Umkreis")
         st.caption(
@@ -4427,6 +4549,16 @@ def einkauf(db, heute, start, liste, filterwahl):
         )
         for k, options in tipps.items():
             tipp(k, options, start)
+            if k in ohne_aktion:
+                standard_cards(
+                    start,
+                    k,
+                    pack_title(k),
+                    {
+                        chain: pack_cents(k, rate)
+                        for rate, chain, *_ in reversed(options)
+                    },
+                )
     if len(requested) > 1:
         fresh_cards(requested, fresh, lokal, start)
     records = (
@@ -4467,7 +4599,7 @@ def einkauf(db, heute, start, liste, filterwahl):
         for a, km, key in korb:
             karte(a, km, start, key, card_savings[key])
         with st.expander(
-            "Einkaufszettel teilen oder speichern", icon=":material/share:"
+            "Einkaufszettel kopieren oder teilen", icon=":material/share:"
         ):
             export(korb, fehlend, gesamt, rest, hints)
     elif hints:
@@ -4503,14 +4635,23 @@ def einkauf(db, heute, start, liste, filterwahl):
                         st.warning(item["warnung"])
     if len(requested) == 1:
         fresh_cards(requested, fresh, lokal, start)
-    tea_prices(db, teas, packs, start, heute)
+    tea_prices(
+        db,
+        teas,
+        packs,
+        start,
+        heute,
+        {a["gruppe"] for a, _ in lokal if a["art"] in (WOCHE, AKTION, "Kurzaktion")},
+    )
     if fehlend:
-        st.info("Kein gültiges Angebot innerhalb von 5 km für " + ", ".join(fehlend))
+        st.info(
+            "Weder Angebot noch passender Standardpreis innerhalb von 5 km für "
+            + ", ".join(fehlend)
+        )
 
 
 STANDARD = START
 PUNKT = CENTER
-LISTE = "Butter\nVollmilch\nWeihnachtsgans"
 
 
 def meta(db, key, default=None):
@@ -4617,11 +4758,6 @@ def manuell_starten():
 
 def filter_gewaehlt():
     st.session_state.filter_gewaehlt = True
-
-
-def liste_speichern():
-    with closing(sqlite3.connect(DB, timeout=15)) as db, db:
-        setze(db, "liste", st.session_state.zettel)
 
 
 def adresse_speichern():
@@ -4937,9 +5073,9 @@ def partner_cards(liste, top):
 
 def legal_footer():
     with st.expander("⚖️ Impressum & Datenschutz"):
-        st.markdown("**Anbieter und Verantwortlicher für den Datenschutz**")        
+        st.markdown("**Anbieter und Verantwortlicher für den Datenschutz**")
         st.text(
-                "Martin Przybylski\nWittgensteinstraße 31 A\n50931 Köln, Deutschland\nMartinaurel5@gmx.de"
+            "[Vor- und Nachname / Firma]\n[Straße und Hausnummer]\n[PLZ und Ort, Land]\n[E-Mail-Adresse]"
         )
         st.markdown("**Werbung und Partnerlinks**")
         st.write(
@@ -4968,7 +5104,7 @@ def legal_footer():
         )
         st.markdown("**Gemeinsame Daten**")
         st.write(
-            "Die gespeicherte Einkaufsliste, eingetragene Marktpreise und übernommene Prospektangebote liegen in der gemeinsamen Datenbank. "
+            "Deine Einkaufsliste bleibt nur in deiner aktuellen Sitzung. Eingetragene Marktpreise und übernommene Prospektangebote liegen in der gemeinsamen Datenbank. "
             "Andere Nutzer dieser App können diese Einträge sehen. Bitte dort keine privaten Angaben eintragen."
         )
         st.caption(
@@ -4994,6 +5130,7 @@ def main(db):
 .stMain :is([data-baseweb="input"],[data-baseweb="base-input"],[data-baseweb="textarea"],[data-baseweb="select"]>div,textarea,input,[data-testid="stFileUploaderDropzone"]){background:#fff;color:var(--ink);-webkit-text-fill-color:var(--ink)}
 .stMain :is([data-baseweb="input"],[data-baseweb="textarea"],[data-baseweb="select"]>div,[data-testid="stFileUploaderDropzone"]){border-radius:16px;border:1px solid #d6e1d7;box-shadow:0 2px 6px #32492209;min-height:44px}
 .stMain :is([data-baseweb="input"],[data-baseweb="textarea"],[data-baseweb="select"]>div):focus-within{border-color:#16a34a;box-shadow:0 0 0 3px #16a34a22}
+.stMain .st-key-zettel textarea::placeholder{color:#757b79!important;-webkit-text-fill-color:#757b79!important;opacity:1}
 .stMain textarea{font-size:1rem;line-height:1.45;padding:.7rem 1rem}
 .stMain button[kind],.wege a{background:#edf6ed;color:var(--pine);border:1px solid #daeadb;font-weight:650;border-radius:14px;min-height:44px;transition:transform .18s,box-shadow .18s,background .18s}
 .stMain button[kind] p{font-weight:650;color:inherit}
@@ -5099,24 +5236,15 @@ def main(db):
     with prospekte:
         upload(db, heute)
     with search_slot, st.container(key="searchbox"):
-        if "zettel" not in st.session_state:
-            st.session_state.zettel = meta(db, "liste", LISTE)
+        st.session_state.setdefault("zettel", "")
         quick_start()
         liste = st.text_area(
             "Ein Artikel pro Zeile",
             key="zettel",
             on_change=edit_list,
             height=102,
-            placeholder="Zum Beispiel Butter, Nudeln oder Tee",
+            placeholder="Ein Artikel pro Zeile …",
             label_visibility="collapsed",
-        )
-        st.caption(
-            "Ein Artikel pro Zeile · "
-            + (
-                "Vorschau · Liste bleibt erhalten"
-                if "saved_list" in st.session_state
-                else "Liste wird gemeinsam gespeichert"
-            )
         )
         echt = db.execute(
             """SELECT 1 FROM angebote WHERE art NOT IN ('Bestand','Beispiel')
