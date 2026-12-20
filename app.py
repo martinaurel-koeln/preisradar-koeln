@@ -4938,9 +4938,9 @@ def partner_cards(liste, top):
 def legal_footer():
     with st.expander("⚖️ Impressum & Datenschutz"):
         st.markdown("**Anbieter und Verantwortlicher für den Datenschutz**")
-         st.text(
+     st.text(
                 "Martin Przybylski\nWittgensteinstraße 31 A\n50931 Köln, Deutschland\nMartinaurel5@gmx.de"
-            )
+        )
         st.markdown("**Werbung und Partnerlinks**")
         st.write(
             "Als Amazon-Partner verdiene ich an qualifizierten Verkäufen. "
