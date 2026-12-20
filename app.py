@@ -1176,6 +1176,86 @@ NF_NAMES = {
 }
 NF_NAMES.update(["Silver Crest", "SwitchOn", "LSC", "Work Zone"])
 
+BATTERY_BRANDS = {
+    "REWE": "ja!",
+    "EDEKA": "Gut & Günstig",
+    "Lidl": "Aerocell",
+    "ALDI": "Activ Energy",
+    "ALDI NORD": "Activ Energy",
+    "ALDI SÜD": "Activ Energy",
+    "Kaufland": "K-Classic",
+    "Globus": "Korrekt",
+    "dm": "Paradiso",
+    "Rossmann": "Rubin",
+    "Netto": "Netto Marken-Discount Eigenmarke",
+    "Penny": "Penny Eigenmarke",
+}
+# Modellpreise für vier Alkaline-Zellen in Cent. Keine Live-Preise.
+BATTERY_CENTS = {
+    "REWE": 199,
+    "EDEKA": 199,
+    "Lidl": 169,
+    "ALDI": 169,
+    "ALDI NORD": 169,
+    "ALDI SÜD": 169,
+    "Kaufland": 179,
+    "Globus": 189,
+    "dm": 195,
+    "Rossmann": 199,
+    "Netto": 179,
+    "Penny": 179,
+    "Action": 119,
+    "TEDi": 150,
+    "KiK": 149,
+    "KODI": 149,
+    "Woolworth": 150,
+    "Mäc-Geiz": 149,
+    "toom": 249,
+    "OBI": 249,
+    "BAUHAUS": 199,
+    "HORNBACH": 199,
+    "Hagebau": 229,
+    "Hellweg": 229,
+    "Globus Baumarkt": 199,
+}
+
+
+def nf_brand(chain, item, dept):
+    if item in ("Batterien AA", "Batterien AAA") and chain in BATTERY_BRANDS:
+        return BATTERY_BRANDS[chain]
+    if chain == "Lidl":
+        return {
+            "Technik": "Silvercrest",
+            "Werkzeug": "Parkside",
+            "Küchentechnik": "Silvercrest",
+            "Reinigung": "W5",
+        }.get(dept, "Livarno")
+    if chain.startswith("ALDI"):
+        return {
+            "Technik": "Medion",
+            "Werkzeug": "Workzone",
+            "Küchentechnik": "Ambiano",
+            "Reinigung": "Tandil",
+        }.get(dept, "ALDI Eigenmarke")
+    if chain == "Kaufland":
+        return "Switch On" if dept in ("Technik", "Küchentechnik") else "K-Classic"
+    if chain == "Globus":
+        return "Korrekt" if dept in ("Reinigung", "Haushalt", "Küche") else "Globus"
+    if chain == "dm":
+        return "Denkmit" if dept == "Reinigung" else "Profissimo"
+    if chain == "Rossmann":
+        return "Domol" if dept == "Reinigung" else "Rubin"
+    if chain == "Action":
+        if item == "Smart Home Lampe":
+            return "LSC Smart Connect"
+        return {"Technik": "Grundig / Lab31", "Küchentechnik": "Maxxmee"}.get(
+            dept, "Action"
+        )
+    if chain in ("Netto", "Penny"):
+        return BATTERY_BRANDS[chain]
+    return NF_BRANDS.get(chain, chain)
+
+
 NF_TERMS = {}
 NF_GROUPS = {}
 for line in NF_DATA.splitlines():
@@ -1190,11 +1270,25 @@ for line in NF_DATA.splitlines():
         if p != "-"
         for c in channel
     }
-    # Große Elektrogeräte nicht pauschal jedem Kleinpreisgeschäft zuordnen.
+    # Bei fehlendem Branchenwert dient der Median des Artikels als
+    # Vergleichsmaßstab. Daraus folgt keine Verfügbarkeit bei dieser Kette.
+    comparison = set()
+    typical = round(median([int(p) for p in prices.split() if p != "-"]))
+    for channel in CHANNELS[:5]:
+        for chain in channel:
+            if chain not in cents:
+                cents[chain] = typical
+                comparison.add(chain)
     if dept == "Küchentechnik" or "sauger" in item.lower():
-        for c in ("TEDi", "KiK", "Mäc-Geiz", "REWE", "EDEKA"):
-            cents.pop(c, None)
-    STANDARD_PREISE[item] = dict(menge=size, cent=cents)
+        for chain in ("TEDi", "KiK", "Mäc-Geiz", "REWE", "EDEKA"):
+            comparison.add(chain)
+            cents[chain] = typical
+    if item in ("Batterien AA", "Batterien AAA"):
+        cents.update(BATTERY_CENTS)
+    names = {c: nf_brand(c, item, dept) for c in cents}
+    STANDARD_PREISE[item] = dict(
+        menge=size, cent=cents, marken=names, vergleich=comparison
+    )
 NF_INDEX = {
     normal(alias): item for item, aliases in NF_TERMS.items() for alias in aliases
 }
@@ -1209,8 +1303,12 @@ NF_BROAD = {
     "haushalt": {k for k, d in NF_GROUPS.items() if d not in ("Werkzeug", "Technik")},
     "kueche": {k for k, d in NF_GROUPS.items() if d.startswith("Küche")},
     "technik": {k for k, d in NF_GROUPS.items() if d in ("Technik", "Küchentechnik")},
+    "batterie": {"Batterien AA", "Batterien AAA"},
     "batterien": {"Batterien AA", "Batterien AAA"},
     "batterien aa aaa": {"Batterien AA", "Batterien AAA"},
+    "batterien aaa aa": {"Batterien AA", "Batterien AAA"},
+    "aa aaa batterien": {"Batterien AA", "Batterien AAA"},
+    "aaa aa batterien": {"Batterien AA", "Batterien AAA"},
     "staubsauger": {"Staubsauger", "Akkusauger", "Handstaubsauger"},
     "kopfhoerer": {"Kopfhörer", "In-Ear Kopfhörer"},
 }
@@ -1219,15 +1317,22 @@ for dept in ("Werkzeug", "Textilien", "Reinigung"):
     NF_BROAD[normal(dept)] = {k for k, d in NF_GROUPS.items() if d == dept}
 
 
+def nf_key(text):
+    return re.sub(r"\bbat{1,2}erie(n?)\b", r"batterie\1", normal(text))
+
+
 @lru_cache(maxsize=4096)
 def nf_item(text):
-    key = normal(text)
+    key = nf_key(text)
     for match in NF_PATTERN.finditer(key):
         alias = match[0]
         if (
             alias in ("aa", "aaa")
             and key != alias
-            and not re.search(r"\b(?:batterien|batterie|alkaline|mignon|micro)\b", key)
+            and not re.search(
+                r"\b(?:batterien|batterie|alkaline|mignon|micro|aerocell|activ energy|rubin|paradiso|paradies)\b",
+                key,
+            )
         ):
             continue
         return NF_INDEX[alias]
@@ -1236,7 +1341,7 @@ def nf_item(text):
 
 @lru_cache(maxsize=2048)
 def nf_targets(text):
-    return NF_BROAD.get(normal(text)) or ({k} if (k := nf_item(text)) else set())
+    return NF_BROAD.get(nf_key(text)) or ({k} if (k := nf_item(text)) else set())
 
 
 @lru_cache(maxsize=2048)
@@ -1248,8 +1353,8 @@ def nf_match(query, product, category_text=""):
     wanted = nf_targets(query)
     if not wanted:
         return None
-    key = normal(query)
-    title = normal(product)
+    key = nf_key(query)
+    title = nf_key(product)
     for brand in nf_brands_in(key):
         if not has(title, brand):
             return False
@@ -4832,43 +4937,31 @@ def standard_key(query):
 
 
 def standard_rows(start, stores, prices):
-    rows = []
-    for chain, street, city, lat, lon in dict.fromkeys(map(tuple, stores)):
+    nearest = {}
+    for chain, street, city, lat, lon in stores:
         if chain not in prices:
             continue
         distance = haversine(start, (lat, lon))
-        if distance <= RADIUS:
-            rows.append((prices[chain], distance, chain, street, city, lat, lon))
-    return sorted(rows)
+        if not distance <= RADIUS:
+            continue
+        # Eine generische ALDI-Filiale und Nord/Süd nicht dreifach listen.
+        group = "ALDI" if chain in ("ALDI", "ALDI NORD", "ALDI SÜD") else chain
+        row = (prices[chain], distance, chain, street, city, lat, lon)
+        if group not in nearest or row[1:] < nearest[group][1:]:
+            nearest[group] = row
+    return sorted(nearest.values())
 
 
-def nf_examples(chain, item):
-    dept = NF_GROUPS[item]
-    if chain == "Lidl":
-        return {
-            "Technik": "Silvercrest",
-            "Werkzeug": "Parkside",
-            "Küchentechnik": "Silvercrest",
-            "Reinigung": "W5",
-        }.get(dept, "Livarno")
-    if chain.startswith("ALDI"):
-        return {
-            "Technik": "Medion",
-            "Werkzeug": "Workzone",
-            "Küchentechnik": "Ambiano",
-            "Reinigung": "Tandil",
-        }.get(dept)
-    if chain == "Kaufland":
-        return "Switch On" if dept in ("Technik", "Küchentechnik") else "K-Classic"
-    if chain in ("Netto", "Penny") and dept not in ("Technik", "Küchentechnik"):
-        return None
-    if chain == "Action":
-        if item == "Smart Home Lampe":
-            return "LSC Smart Connect"
-        return {"Technik": "Grundig / Lab31", "Küchentechnik": "Maxxmee"}.get(dept)
-    if dept == "Technik" and chain in ("dm", "Rossmann", "REWE", "EDEKA", "Globus"):
-        return None
-    return NF_BRANDS.get(chain)
+def nf_description(chain, title):
+    entry = STANDARD_PREISE[title]
+    brand = entry["marken"][chain]
+    if chain in entry["vergleich"]:
+        return (
+            f"{title} · {entry['menge']} · Branchenvergleich · Markenbeispiel {brand}"
+        )
+    if title in ("Batterien AA", "Batterien AAA"):
+        return f"{brand} {title} 4er"
+    return f"{brand} {title} · {entry['menge']}"
 
 
 def standard_cards(start, title, size, prices, *, direct=False, nonfood=False):
@@ -4877,32 +4970,30 @@ def standard_cards(start, title, size, prices, *, direct=False, nonfood=False):
         return False
     if not nonfood or direct:
         st.caption("Eigenmarke / Standardpreis – aktuell kein Sonderangebot")
-    label = f"{title} · {size} · {len(rows)} Filiale" + ("n" if len(rows) != 1 else "")
+    label = f"{title} · {size} · {len(rows)} Kette" + ("n" if len(rows) != 1 else "")
     if direct:
         st.write(label)
-        st.caption(
-            "Modellpreise für vergleichbare Produkte. Sortimentsmarken sind Beispiele, auch bei Aktionsware. Preis und Bestand vor Ort unbestätigt. Nicht in der Einkaufssumme."
-        )
-        panel = st.container(height=350 if len(rows) > 4 else "content")
+        panel = st.container()
     else:
         panel = st.expander(label, on_change="rerun", key="standard_" + title)
         if not panel.open:
             return True
     with panel:
+        hint = "Nächste Filiale je Kette · nach Preis und Entfernung sortiert. Modellpreise und Markenbeispiele, vor Ort nicht bestätigt."
+        if nonfood and STANDARD_PREISE[title]["vergleich"]:
+            hint += " Branchenvergleiche beruhen auf dem Median der Richtpreise und sagen nichts über das Sortiment aus."
+        st.caption(hint)
         html = []
         for cents, distance, chain, street, city, y, x in rows:
             url = route(start, dict(lat=y, lon=x), "walking")
             km = f"{distance:.2f}".replace(".", ",")
-            brands = nf_examples(chain, title) if nonfood else None
-            note = (
-                f"<small>Sortimentsbeispiele · {escape(brands)}</small>"
-                if brands
-                else ""
-            )
+            product = nf_description(chain, title) if nonfood else f"{title} · {size}"
             html.append(
-                f'<section class="pr-card"><div class="pr-row">{shop_badge(chain)}<strong>{euro(cents)}</strong></div>'
-                f"{note}<small>{escape(size)} · {escape(shop_street(chain, street, y, x))}, {escape(city)}</small>"
-                f'<small>📍 {km} km Luftlinie · <a href="{url}" target="_blank" rel="noopener noreferrer">Fußweg</a></small>{uber_button(chain, street, y, x)}</section>'
+                f'<section class="pr-card pr-standard"><div class="pr-row">{shop_badge(chain)}<strong>{euro(cents)}</strong></div>'
+                f"<b>{escape(product)}</b>"
+                f"<small>📍 {km} km · {escape(shop_street(chain, street, y, x))}, {escape(city)}</small>"
+                f'<div class="pr-travel"><a class="pr-walk" href="{url}" target="_blank" rel="noopener noreferrer">Fußweg</a>'
+                f"{uber_button(chain, street, y, x)}</div></section>"
             )
         st.html("".join(html))
     return True
@@ -5863,6 +5954,10 @@ def legal_footer():
             "Bei der Amazon-Suche wird der angezeigte Suchbegriff übermittelt. Bei mehreren Artikeln ist das die erste ausgefüllte Zeile. "
             "Die Anbieter können Cookies oder ähnliche Verfahren zur Zuordnung einsetzen."
         )
+        if partner_link(UBER_PARTNER_URL):
+            st.write(
+                "Anzeige / Affiliate-Link · Bei einer qualifizierten Fahrt über den Uber-Link kann ich eine Provision erhalten."
+            )
         st.markdown("**Fahrten mit Uber**")
         st.write(
             "Wenn du auf „🚕 Mit Uber hinfahren“ klickst, öffnest du eine externe Seite oder die App von Uber (Uber Technologies Inc. / Uber B.V.). "
@@ -5968,6 +6063,14 @@ def main(db):
 .stMain .pr-uber a,.stMain .pr-uber a:visited{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:7px 12px;border:1px solid #e7dfcf;border-radius:14px;background:#faf7ef;color:#304638;font-size:.9rem;font-weight:650;text-decoration:none}
 .stMain .pr-uber a:hover,.stMain .pr-uber a:focus-visible{background:#f4ead5;border-color:#c69b50}
 @media(max-width:480px){.pr-uber a{width:100%}}
+.stMain .pr-standard{gap:4px;padding:12px 0;border-bottom:1px solid var(--line)}
+.stMain .pr-standard b{font-size:1rem}
+.stMain .pr-standard strong{font-size:1.35rem}
+.pr-travel{display:grid;grid-template-columns:minmax(65px,1fr) minmax(0,2fr);gap:8px;align-items:end}
+.pr-travel .pr-uber{display:grid;gap:2px;text-align:center;margin:0}
+.stMain .pr-travel a,.stMain .pr-travel a:visited{display:flex;align-items:center;justify-content:center;text-decoration:none;text-align:center;width:100%;min-height:44px;font-size:.86rem;padding:5px;border-radius:12px;font-weight:650}
+.stMain .pr-travel .pr-walk{color:#0f5132;background:#edf6ed;border:1px solid #daeadb}
+.stMain .pr-travel .pr-walk:hover{background:#dcf4e3}
 .wege{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .wege a,.wege a:visited{display:grid;place-items:center;text-align:center;padding:8px;font-size:.9rem;font-weight:700;color:#0f5132;text-decoration:none}
 .wege a:first-child{background:#eaf1f8;color:#16416a;border-color:#dbe7f3}
