@@ -1,3 +1,4 @@
+
 from uuid import uuid4
 from threading import Thread
 from statistics import median
@@ -378,9 +379,6 @@ MARKETS = (
         "dm",
         "Rossmann",
         "Müller",
-        "Douglas",
-        "Parfümerie Pieper",
-        "Flaconi",
     ]
 )
 LOGO = base64.b64decode(
@@ -420,19 +418,6 @@ def branding():
 # OSM kann den Verbund in jedem dieser drei Felder führen.
 FASHION_TAGS = ("clothes", "boutique", "fashion", "shoes", "fashion_accessories")
 LOCAL_MODE = "Lokale Boutique / Modegeschäft"
-SNEAKER_SHOPS = {
-    "SNIPES": r"snipes",
-    "Foot Locker": r"foot *locker",
-    "JD Sports": r"jd *sports?",
-    "Solebox": r"sole *box",
-    "Footkorner": r"foot *korner",
-    "KICKZ": r"kickz",
-    "BSTN": r"bstn",
-    "Sneakersnstuff": r"sneakers? *n *stuff",
-    "Sidestep": r"side *step",
-    "Skechers": r"skechers",
-    "ONYGO": r"onygo",
-}
 FASHION_RULES = {
     "C&A": r"c *(?:(?:und|and) *)?a",
     "H&M": r"h *(?:(?:und|and) *)?m|hennes (?:und )?mauritz",
@@ -450,7 +435,8 @@ FASHION_RULES = {
     "Pull&Bear": r"pull *(?:and *)?bear",
     "Deichmann": "deichmann",
     "Görtz": r"goe?rtz",
-    **SNEAKER_SHOPS,
+    "SNIPES": "snipes",
+    "JD Sports": r"jd *sports?",
     "TK Maxx": r"tk *maxx",
     "KiK": "kik",
     "Woolworth": "woolworth",
@@ -471,40 +457,12 @@ def fashion_chain(text):
     )
 
 
-@lru_cache(maxsize=4096)
-def sneaker_chain(name):
-    if name in SNEAKER_SHOPS:
-        return name
-    key = normal(name)
-    return next(
-        (
-            chain
-            for chain, pattern in SNEAKER_SHOPS.items()
-            if re.search(r"\b(?:" + pattern + r")\b", key)
-        ),
-        None,
-    )
-
-
-@lru_cache(maxsize=4096)
-def sports_shop(name):
-    if not name:
-        return False
-    return bool(
-        sneaker_chain(name)
-        or re.search(
-            r"\b(?:sneakers?|sportschuhe?|sneakerstore|sneakershop|streetwear|sneakerboutique)\b",
-            normal(name),
-        )
-    )
-
-
 SHOP_FIELDS = ("name", "brand", "operator")
-SHOP_TYPES = "perfumery|cosmetics|beauty|drugstore|hairdresser|supermarket|discount|convenience|alcohol|department_store|chemist|hypermarket|variety_store|houseware|clothes|doityourself|hardware|electronics"
+SHOP_TYPES = "supermarket|discount|convenience|alcohol|department_store|chemist|hypermarket|variety_store|houseware|clothes|doityourself|hardware|electronics"
 SHOP_WORDS = (
     "rewe|nah[ .–—‑-]*kauf|edeka|e[ .–—‑-]*center|"
     "marktkauf|aldi|lidl|netto|penny|kaufland|hit|globus|tegut|norma|alnatura|"
-    "denn|dm|rossmann|roßmann|müller|mueller|douglas|pieper|flaconi|"
+    "denn|dm|rossmann|roßmann|müller|mueller|"
     "action|tedi|kik|kodi|woolworth|geiz|toom|obi|bauhaus|hornbach|hagebau|hellweg|media[ .-]*markt|saturn|expert|euronics"
 )
 SHOP_RULES = (
@@ -556,39 +514,6 @@ def normalize_chain(tags):
         has(f, "globus") for f in fields
     ):
         return "Globus Baumarkt"
-    if tags.get("shop") in {
-        "perfumery",
-        "cosmetics",
-        "beauty",
-        "drugstore",
-        "chemist",
-        "hairdresser",
-        "department_store",
-        "variety_store",
-        "mall",
-        "",
-    } or not tags.get("shop"):
-        for field in fields:
-            for chain, pattern in (
-                ("Douglas", r"douglas"),
-                ("Parfümerie Pieper", r"pieper"),
-                ("Flaconi", r"flaconi"),
-                ("dm", r"dm(?:drogerie)?"),
-                ("Rossmann", "rossmann"),
-                ("Müller", "mueller"),
-            ):
-                if chain in {"dm", "Rossmann", "Müller"} and tags.get("shop") not in {
-                    "drugstore",
-                    "chemist",
-                    "perfumery",
-                    "cosmetics",
-                    "beauty",
-                }:
-                    continue
-                if re.search(r"\b" + pattern + r"\b", field):
-                    return chain
-        if tags.get("shop") == "hairdresser":
-            return None
     for field in fields:
         if chain := fashion_chain(field):
             return chain
@@ -629,26 +554,6 @@ def overpass_query(pos):
     return f"[out:json][timeout:25];({queries});out center;"
 
 
-STREET_FALLBACK = "Zentrum / Innenstadt"
-
-
-def missing_street(addr):
-    # Frühere SQLite- und Offline-Daten benutzen noch den alten Platzhalter.
-    street = (addr or "").split(",", 1)[0].strip()
-    return (
-        not street
-        or street == STREET_FALLBACK
-        or bool(re.fullmatch(r"(?:Straße|Adresse) fehlt in OSM", street))
-    )
-
-
-def display_address(addr):
-    if missing_street(addr):
-        town = (addr or "").partition(",")[2].strip()
-        return STREET_FALLBACK + (", " + town if town else "")
-    return addr
-
-
 def store(x):
     t = x.get("tags", {})
     point = x.get("center", x)
@@ -670,7 +575,7 @@ def store(x):
     if code and not re.fullmatch(r"\d{5}", code):
         code = ""
     address = (
-        (f"{street} {number}".strip() or STREET_FALLBACK)
+        (f"{street} {number}".strip() or "Straße fehlt in OSM")
         + ", "
         + f"{code} {town}".strip()
     )
@@ -1458,7 +1363,8 @@ MODE_LABELS = {
     "Pull&Bear": (2, "Pull&Bear"),
     "Deichmann": (1, "Graceland / Victory / Venice / 5th Avenue"),
     "Görtz": (4, "Görtz"),
-    **{chain: (4, chain) for chain in SNEAKER_SHOPS},
+    "SNIPES": (4, "SNIPES"),
+    "JD Sports": (4, "JD Sports"),
     "TK Maxx": (2, "Marken-Restposten / Richtpreis"),
     "KiK": (0, "Ergee / KiK Basics"),
     "Woolworth": (0, "Woolworth Basics"),
@@ -1469,20 +1375,20 @@ MODE_LABELS = {
 MODE_LABELS["ALDI NORD"] = MODE_LABELS["ALDI SÜD"] = MODE_LABELS["ALDI"]
 MODE_DATA = """Hose,Hosen,Stoffhose,Stoffhosen,Chino,Chinos|1 Stück|1299 1999 2499 3999 4999
 Jeans,Jeanshose,Jeanshosen,Jeans Hose,Jeans Hosen,Denim Jeans|1 Stück|1499 1999 2999 3999 5999
-Jacke,Jacken,Übergangsjacke,Übergangsjacken,Steppjacke,Steppjacken,Regenjacke,Regenjacken,Cardigan,Cardigans,Blazer,Jeansjacke,Jeansjacken,Bomberjacke,Bomberjacken|1 Stück|1999 2999 3999 5999 7999
+Jacke,Jacken,Übergangsjacke,Übergangsjacken,Steppjacke,Steppjacken,Regenjacke,Regenjacken|1 Stück|1999 2999 3999 5999 7999
 Winterjacke,Winterjacken,Winter Jacke,Winter Jacken,Parka,Parkas,Daunenjacken,Daunenjacke|1 Stück|2999 3999 5999 7999 9999
-Mantel,Mäntel,Wintermantel,Wintermäntel,Trenchcoat,Trenchcoats|1 Stück|2999 3999 5999 8999 11999
+Mantel,Mäntel,Wintermantel,Wintermäntel|1 Stück|2999 3999 5999 8999 11999
 Socken,Socke,Strümpfe,Strumpf,Sportsocken,Sneakersocken,Tennissocken|3 Paar|349 499 699 999 1299
 T-Shirt,T-Shirts,Tshirt,Tshirts,T Shirt,T Shirts,Shirts,Shirt,Basicshirt,Basicshirts|1 Stück|399 599 799 1299 1999
 Shorts,Short,Bermudas,Bermuda,kurze Hose,kurze Hosen,Jeansshorts|1 Stück|799 999 1499 2299 2999
-Pullover,Pullovern,Pulli,Pullis,Strickpullover,Strickpulli,Strickpullis,Strick Pullover,Rollkragenpullover,Rollkragenpullovern,Rollkragenpulli,Rollkragenpullis,Rollkragen Pullover,Rollkragen Pulli,Rolli,Rollis,Turtleneck,Turtlenecks|1 Stück|1299 1699 1999 2999 4999
+Pullover,Pulli,Pullis,Strickpullover,Strickpulli,Strickpullis,Strick Pullover|1 Stück|1299 1699 1999 2999 4999
 Hoodie,Hoodies,Kapuzenpullover,Kapuzensweatshirt,Hoody|1 Stück|1299 1999 2499 3499 4999
 Sweatshirt,Sweatshirts,Sweater,Sweat Shirt|1 Stück|999 1499 1999 2999 3999
 Unterwäsche,Unterhose,Unterhosen,Slips,Slip,Unterhemd,Unterhemden|2er-Pack|499 699 999 1299 1799
 Boxershorts,Boxershort,Boxer Shorts,Boxer,Retropants|2er-Pack|599 799 1199 1599 1999
-Schuhe,Schuh,Halbschuhe,Halbschuh,Freizeitschuhe,Freizeitschuh,Schuhen,Halbschuhen,Hausschuhe,Hausschuh,Schnürschuh,Schnürschuhe,Schnürschuhen,Loafer,Slipper,Pumps,Ballerina,Ballerinas,Mokassin,Mokassins,Anzugschuh,Anzugschuhe,Anzugschuhen,Businessschuh,Businessschuhe,Fußballschuh,Fußballschuhe,Wanderschuh,Wanderschuhe,Wildlederschuh,Wildlederschuhe,Oxford Schuhe,High Heels|1 Paar|1499 2499 3499 4999 6999
-Sneaker,Sneakers,Turnschuhe,Turnschuh,Sportschuhe,Sportschuh,Laufschuhe,Laufschuh,Sneakern,Turnschuhen,Sportschuhen,Laufschuhen|1 Paar|1699 2999 3999 5999 7999
-Stiefel,Stiefeln,Stiefelette,Stiefeletten,Winterstiefel,Boots,Ankle Boot,Ankle Boots,Chelsea Boot,Chelsea Boots,Schnürstiefel|1 Paar|1999 3499 4999 6999 9999
+Schuhe,Schuh,Halbschuhe,Halbschuh,Freizeitschuhe,Freizeitschuh|1 Paar|1499 2499 3499 4999 6999
+Sneaker,Sneakers,Turnschuhe,Turnschuh,Sportschuhe,Sportschuh,Laufschuhe,Laufschuh|1 Paar|1699 2999 3999 5999 7999
+Stiefel,Stiefeletten,Winterstiefel,Boots|1 Paar|1999 3499 4999 6999 9999
 Sandalen,Sandale,Badeschuhe,Flip Flops|1 Paar|799 1499 1999 2999 3999
 Mütze,Mützen,Beanie,Beanies,Strickmütze,Strickmützen,Wollmütze,Wollmützen|1 Stück|399 599 799 1299 1999
 Schal,Schals,Halstuch,Halstücher,Strickschal,Winterschal|1 Stück|499 799 999 1599 1999
@@ -1494,22 +1400,12 @@ Rock,Röcke,Jeansrock,Jeansröcke|1 Stück|999 1499 1999 2999 3999
 Leggings,Leggins,Sportleggings|1 Stück|599 999 1299 1999 2999
 Jogginghose,Jogginghosen,Sporthose,Sporthosen,Trainingshose,Trainingshosen|1 Stück|999 1499 1999 2999 3999
 Gürtel,Ledergürtel|1 Stück|499 799 999 1499 2499
-Tasche,Taschen,Handtasche,Handtaschen,Umhängetasche,Umhängetaschen,Shopper,Schultertasche,Schultertaschen|1 Stück|999 1499 1999 2999 4999
+Tasche,Taschen,Handtasche,Handtaschen,Umhängetasche,Umhängetaschen|1 Stück|999 1499 1999 2999 4999
 Bademode,Badehose,Badehosen,Badeanzug,Badeanzüge,Bikini,Bikinis|1 Stück|799 1299 1999 2499 3499
 Tanktop,Tanktops,Spaghettitop,Spaghettitops|1 Stück|349 499 699 999 1499"""
 MODE_ITEMS = set()
 FOOTWEAR = {"Schuhe", "Sneaker", "Stiefel", "Sandalen"}
 ACCESSORIES = {"Mütze", "Schal", "Handschuhe", "Gürtel", "Tasche"}
-STREETWEAR = {
-    "Sneaker",
-    "Hoodie",
-    "Sweatshirt",
-    "T-Shirt",
-    "Jogginghose",
-    "Shorts",
-    "Tanktop",
-}
-SPORTS_RANGE = FOOTWEAR | STREETWEAR
 for line in MODE_DATA.splitlines():
     names, size, values = line.split("|")
     item = names.split(",")[0]
@@ -1526,7 +1422,14 @@ for line in MODE_DATA.splitlines():
             "Gürtel",
         }:
             continue
-        if chain in SNEAKER_SHOPS and item not in SPORTS_RANGE:
+        if chain in ("SNIPES", "JD Sports") and item in {
+            "Kleid",
+            "Rock",
+            "Bluse",
+            "Mantel",
+            "Hemd",
+            "Stiefel",
+        }:
             continue
         cents[chain] = int(values.split()[tier])
         brands[chain] = brand
@@ -1534,19 +1437,6 @@ for line in MODE_DATA.splitlines():
 
 MODE_GROUPS = {
     "mode": MODE_ITEMS,
-    "schuhmode": FOOTWEAR,
-    "strickwaren": {
-        "Pullover",
-        "Jacke",
-        "Kleid",
-        "Schal",
-        "Mütze",
-        "Handschuhe",
-        "Socken",
-    },
-    "streetwear": STREETWEAR,
-    "street wear": STREETWEAR,
-    "sportschuhe": {"Sneaker"},
     "kleidung": MODE_ITEMS - FOOTWEAR - ACCESSORIES,
     "bekleidung": MODE_ITEMS - FOOTWEAR - ACCESSORIES,
     "schuhe": FOOTWEAR,
@@ -1579,87 +1469,6 @@ def seasonal(item, today):
     return item in MODE_GROUPS["sommermode"]
 
 
-# Packungsrichtwerte in Cent, in der Reihenfolge von BEAUTY_LINKS.
-BEAUTY_LINKS = {
-    "dm": "https://www.dm.de/services/unsere-apps/dm-app",
-    "Rossmann": "https://www.rossmann.de/de/angebote/m/angebote",
-    "Müller": "https://www.mueller.de/aktuelles/prospekte/",
-    "Douglas": "https://www.douglas.de/de/cp/angebote/angebote",
-    "Parfümerie Pieper": "https://www.pieper.de/sale",
-    "Flaconi": "https://www.flaconi.de/kategorie/sale/",
-}
-CARE_BRANDS = {
-    "pflege": ("Balea", "ISANA", "AVEO", "Douglas Collection"),
-    "natur": ("alverde", "Alterra", "CadeaVera", "Douglas Collection"),
-    "zahn": ("Dontodent", "Prokudent", "SensiDent"),
-    "sonne": ("SUNDANCE", "Sunozon", "Lavozon"),
-    "baby": ("babylove", "Babydream", "Beauty Baby"),
-    "waschen": ("Denkmit", "domol", "Blink"),
-    "papier": ("Sanft & Sicher", "alouette", "Soft Star"),
-    "makeup": (
-        "trend !t up",
-        "Rival loves me",
-        "Sortimentsvergleich",
-        "Douglas Collection",
-    ),
-    "duft": (
-        "Sortimentsvergleich",
-        "Sortimentsvergleich",
-        "Sortimentsvergleich",
-        "Douglas Collection",
-    ),
-}
-BEAUTY_DATA = """pflege|Shampoo,Haarshampoo,Haarwäsche,Shampoos|300 ml|85 89 95 799 1099 999
-pflege|Spülung,Haarspülung,Conditioner|200 ml|95 99 99 799 1099 999
-pflege|Duschgel,Duschbad,Duschcreme,Dusche,Dusch Gel|250 ml|65 69 75 599 899 799
-pflege|Deodorant,Deo,Deospray,Deo Spray,Deoroller,Deo Roll On,Deostick,Antitranspirant|150 ml|95 99 99 699 999 899
-pflege|Handcreme,Hand Creme|100 ml|95 99 99 499 799 699
-pflege|Bodylotion,Körperlotion,Body Lotion|250 ml|149 149 159 699 999 899
-pflege|Flüssigseife,Handseife,Seife|300 ml|85 89 95 599 899 799
-natur|Gesichtscreme,Tagescreme,Nachtcreme,Feuchtigkeitscreme,Gesichtspflege,Gesichts Creme|50 ml|345 349 299 1299 1999 1499
-natur|Gesichtsserum,Serum|30 ml|595 599 499 1499 1999 1799
-natur|Waschgel,Gesichtsreinigung,Reinigungsgel|150 ml|295 299 249 899 1299 1099
-sonne|Sonnencreme,Sonnenmilch,Sonnenschutz,Sonnenspray,Sonnen Creme|200 ml|495 499 499 1499 1999 1799
-zahn|Zahnpasta,Zahncreme,Zahn Creme,Zahn Pasta|125 ml|75 79 79
-zahn|Mundspülung,Mundwasser|500 ml|145 149 149
-waschen|Waschmittel,Vollwaschmittel,Colorwaschmittel,Feinwaschmittel,Waschpulver,Flüssigwaschmittel|20 Waschladungen|365 379 399
-waschen|Weichspüler|1 l|125 129 139
-waschen|Spülmittel,Handspülmittel,Geschirrspülmittel|500 ml|85 89 95
-papier|Toilettenpapier,Klopapier,WC Papier,Toiletten Papier,Klo Papier|8 Rollen|295 299 319
-baby|Windeln,Windel,Babywindeln,Einwegwindeln|30 Stück|545 549 569
-baby|Feuchttücher,Babyfeuchttücher|80 Stück|125 129 139
-makeup|Mascara,Wimperntusche|1 Stück|295 299 399 999 1499 1299
-makeup|Lippenstift,Lipstick|1 Stück|295 299 399 999 1499 1299
-makeup|Foundation,Makeup,Make Up|30 ml|495 499 599 1499 2499 1999
-duft|Parfüm,Parfum,Parfums,Parfüms,Duft,Düfte,Parfümerie,Parfumerie|50 ml|995 999 1299 1999 2999 2499
-duft|Eau de Parfum,Eau de Parfüm,EdP,Eau de Parfume|50 ml|1295 1299 1499 2499 3499 2999
-duft|Eau de Toilette,EdT|50 ml|795 799 999 1799 2499 1999
-duft|Herrenduft,Herrendüfte,Herrenparfum,Herrenparfüm,Herren Duft|50 ml|895 899 1199 1999 2999 2499
-duft|Damenduft,Damendüfte,Damenparfum,Damenparfüm,Damen Duft|50 ml|995 999 1299 1999 2999 2499"""
-BEAUTY = {}
-for line in BEAUTY_DATA.splitlines():
-    kind, terms, size, values = line.split("|")
-    title = terms.split(",")[0]
-    BEAUTY[title] = kind
-    NF_TERMS[title] = terms.split(",")
-    NF_GROUPS[title] = (
-        "Parfüm / Kosmetik"
-        if kind in {"duft", "natur", "makeup", "sonne"}
-        else "Drogerie"
-    )
-    PRODUCTS[title] = (NF_GROUPS[title], "l" if size.endswith("l") else "Stück", set())
-    cents = dict(zip(BEAUTY_LINKS, map(int, values.split())))
-    brands = dict(zip(BEAUTY_LINKS, CARE_BRANDS[kind]))
-    STANDARD_PREISE[title] = dict(menge=size, cent=cents, marken=brands)
-BEAUTY_GROUPS = {
-    "drogerie": set(BEAUTY),
-    "kosmetik": {k for k in BEAUTY if BEAUTY[k] in {"makeup", "natur", "sonne"}},
-    "parfuem kosmetik": {
-        k for k in BEAUTY if BEAUTY[k] in {"duft", "makeup", "natur", "sonne"}
-    },
-}
-BEAUTY_GROUPS["parfum kosmetik"] = BEAUTY_GROUPS["parfuem kosmetik"]
-
 NF_INDEX = {
     normal(alias): item for item, aliases in NF_TERMS.items() for alias in aliases
 }
@@ -1690,10 +1499,7 @@ for dept in ("Werkzeug", "Textilien", "Reinigung"):
 
 
 NF_BROAD["textilien"].update({"Socken", "T-Shirt"})
-NF_BROAD["haushalt"] -= MODE_ITEMS | set(BEAUTY)
-for group in ("nonfood", "non food"):
-    NF_BROAD[group] -= set(BEAUTY)
-NF_BROAD.update(BEAUTY_GROUPS)
+NF_BROAD["haushalt"] -= MODE_ITEMS
 NF_BROAD["kleidung schuhe mode"] = MODE_ITEMS
 
 
@@ -1701,212 +1507,13 @@ def nf_key(text):
     return re.sub(r"\bbat{1,2}erie(n?)\b", r"batterie\1", normal(text))
 
 
-# Modesuche: Nur vor einem bekannten Kleidungsstück dürfen Wörter zerlegt
-# werden. So bleiben „Rotwein“, „Lederpflege“ und „Stricknadeln“ unberührt.
-STYLE_WORDS = {}
-for color in "braun schwarz weiss blau rot grau gruen gelb rosa pink lila violett orange tuerkis oliv creme anthrazit bordeaux".split():
-    for tone in ("", "hell", "dunkel"):
-        for ending in ("", "e", "er", "es", "en", "em"):
-            STYLE_WORDS[tone + color + ending] = tone + color
-STYLE_WORDS.update(
-    {word: "beige" for word in ("beige", "beigen", "beiger", "beiges", "beigem")}
-)
-for feature, forms in {
-    "braun": "brown",
-    "schwarz": "black",
-    "weiss": "white",
-    "grau": "grey gray",
-    "blau": "blue",
-    "dunkelblau": "navy marineblau",
-    "rot": "red",
-    "gruen": "green",
-    "leder": "leder echtleder wildleder glattleder rauleder veloursleder nappaleder rindsleder rindleder leather",
-    "kunstleder": "kunstleder lederoptik lederimitat lederlook lederersatz",
-    "strick": "strick feinstrick grobstrick gestrickt gestrickte gestrickter gestrickten gestricktes gestricktem knit knitwear cardigan cardigans",
-    "oversize": "oversize oversized oversizefit",
-    "rollkragen": "rollkragen rolli rollis turtleneck turtlenecks",
-    "wolle": "woll wolle wollene wollener wollenen wollenes wool",
-    "baumwolle": "baumwolle baumwoll cotton",
-    "leinen": "leinen linen",
-}.items():
-    STYLE_WORDS.update({word: feature for word in forms.split()})
-
-STYLE_AUDIENCE = {
-    "herren": "herren",
-    "mann": "herren",
-    "maenner": "herren",
-    "damen": "damen",
-    "frauen": "damen",
-    "kinder": "kinder",
-    "maedchen": "kinder",
-    "jungen": "kinder",
-    "baby": "baby",
-}
-STYLE_NOUNS = {
-    term for term, item in NF_INDEX.items() if item in MODE_ITEMS and " " not in term
-}
-STYLE_NOUNS.update(MODE_GROUPS)
-STYLE_PREFIX = re.compile(
-    "(?:"
-    + "|".join(
-        sorted(
-            set(STYLE_AUDIENCE)
-            | {
-                "sport",
-                "leder",
-                "echtleder",
-                "kunstleder",
-                "wildleder",
-                "glattleder",
-                "rauleder",
-                "veloursleder",
-                "nappaleder",
-                "rindsleder",
-                "rindleder",
-                "strick",
-                "feinstrick",
-                "grobstrick",
-                "rollkragen",
-                "oversize",
-                "oversized",
-                "woll",
-                "baumwoll",
-                "leinen",
-            },
-            key=lambda word: (-len(word), word),
-        )
-    )
-    + ")"
-)
-
-
-def split_style_word(word):
-    rest = result = word
-    parts = []
-    for _ in range(4):
-        if rest in {"sportschuh", "sportschuhe", "sportschuhen"}:
-            break
-        prefix = STYLE_PREFIX.match(rest)
-        if not prefix:
-            break
-        parts.append(prefix[0])
-        rest = rest[prefix.end() :]
-        if rest in STYLE_NOUNS:
-            result = " ".join(parts + [rest])
-
-    return result
-
-
-@lru_cache(maxsize=4096)
-def style_parts(text):
-    key = nf_key(text)
-    key = re.sub(r"\broll kragen(?=\b|pull)", "rollkragen", key)
-    key = re.sub(r"\bturtle neck\b", "turtleneck", key)
-    key = re.sub(r"\b(damen|herren|kinder)(oversized?|strick|leder)\b", r"\1 \2", key)
-    key = re.sub(r"\b(?:kein|ohne) (?:echtes )?leder\b", "lederfrei", key)
-    key = re.sub(
-        r"\b(?:kunst leder|leder (?:imitat|optik|look)|lederimitat|lederoptik|lederlook|vegan(?:e|em|en|er|es)? leder|faux leather|pu leder)\b",
-        "kunstleder",
-        key,
-    )
-    key = re.sub(r"\bover size(?:d)?\b", "oversize", key)
-    key = re.sub(
-        r"\b(hell|dunkel) (braun|blau|rot|grau|gruen|gelb|rosa|lila)(e|en|er|es|em)?\b",
-        r"\1\2\3",
-        key,
-    )
-    expanded = " ".join(split_style_word(word) for word in key.split())
-    words = expanded.split()
-    features = frozenset(STYLE_WORDS[word] for word in words if word in STYLE_WORDS)
-    audience = frozenset(
-        STYLE_AUDIENCE[word] for word in words if word in STYLE_AUDIENCE
-    )
-    core = " ".join(
-        word for word in words if word not in STYLE_WORDS and word not in STYLE_AUDIENCE
-    )
-    return expanded, features, audience, core
-
-
-def style_matches(query, product):
-    _, required, audience, _ = style_parts(query)
-    _, found, offered, _ = style_parts(product)
-    if audience and offered and audience.isdisjoint(offered):
-        return False
-    # Ein dunkler Blauton erfüllt „blau“. Umgekehrt ist der Farbton unbestätigt.
-    available = found | {re.sub(r"^(?:hell|dunkel)", "", feature) for feature in found}
-    return required <= available
-
-
-def style_groups(text):
-    _, features, _, core = style_parts(text)
-    group = MODE_GROUPS.get(core)
-    if group is None and (
-        core or not features or features <= {"orange", "creme", "bordeaux"}
-    ):
-        return set()
-    # Reine Stilbegriffe sind eine Stöbersuche, keine Warenkorbposition.
-    items = (group or MODE_ITEMS).copy()
-    for feature, selection in (
-        ("rollkragen", {"Pullover"}),
-        (
-            "leder",
-            FOOTWEAR
-            | {"Gürtel", "Tasche", "Jacke", "Handschuhe", "Hose", "Rock", "Mantel"},
-        ),
-        (
-            "kunstleder",
-            FOOTWEAR | {"Gürtel", "Tasche", "Jacke", "Hose", "Rock", "Mantel"},
-        ),
-        (
-            "strick",
-            {"Pullover", "Jacke", "Schal", "Mütze", "Handschuhe", "Kleid", "Socken"},
-        ),
-        (
-            "oversize",
-            {
-                "T-Shirt",
-                "Hoodie",
-                "Pullover",
-                "Sweatshirt",
-                "Hemd",
-                "Bluse",
-                "Jacke",
-                "Mantel",
-                "Kleid",
-            },
-        ),
-    ):
-        if feature in features:
-            items.intersection_update(selection)
-    return items or group or MODE_ITEMS
-
-
-def style_title(title, description):
-    # Übernehme nur ausdrücklich ausgewiesene Varianten aus dem Webprospekt.
-    # Allgemeine Werbetexte können sich auf andere Artikel beziehen.
-    details = []
-    for field in re.finditer(
-        r"\b(?:farb(?:e|en)|obermaterial|material|schnitt|passform)\s*:\s*([^;.,\n|<>:]{1,60})(?=[;.,\n|<>]|$)",
-        description,
-        re.I,
-    ):
-        value = field[1].strip()
-        if (
-            style_parts(value)[1]
-            and value not in details
-            and not has(normal(title), normal(value))
-        ):
-            details.append(value)
-    return " · ".join([title, *details[:4]])
-
-
 @lru_cache(maxsize=4096)
 def nf_item(text):
-    key = style_parts(text)[0]
-    if has(key, "eau de parfum") or has(key, "edp"):
-        return "Eau de Parfum"
-    if has(key, "eau de toilette") or has(key, "edt"):
-        return "Eau de Toilette"
+    key = re.sub(
+        r"\b(?:damen|herren|kinder|baby|maedchen|jungen|maenner|frauen|sport)(?=(?:hosen?|jeans|jacken?|winterjacken?|t ?shirts?|pullover|hoodies?|socken|schuhe?|sneaker|unterwaesche|muetzen?|schals?|shorts|kleider?|hemden?|sweatshirts?)\b)",
+        "",
+        nf_key(text),
+    )
     for match in NF_PATTERN.finditer(key):
         alias = match[0]
         if (
@@ -1924,38 +1531,7 @@ def nf_item(text):
 
 @lru_cache(maxsize=2048)
 def nf_targets(text):
-    return NF_BROAD.get(nf_key(text)) or (
-        {k} if (k := nf_item(text)) else style_groups(text)
-    )
-
-
-def mode_targets(text):
-    """Erkannte Kleidung und Schuhe haben Vorrang vor den Alltagsartikeln."""
-    items = nf_targets(text)
-    return items if items <= MODE_ITEMS else frozenset()
-
-
-@lru_cache(maxsize=2048)
-def sports_search(query):
-    items = mode_targets(query)
-    return (
-        bool(items)
-        and items <= SPORTS_RANGE
-        and not (
-            style_parts(query)[1] & {"rollkragen", "strick", "wolle"}
-            and not items <= FOOTWEAR
-        )
-    )
-
-
-def mode_prices(item, query=None):
-    # Discounter nur bei einem tatsächlichen Angebot berücksichtigen.
-    return {
-        chain: cents
-        for chain, cents in STANDARD_PREISE[item]["cent"].items()
-        if chain in FASHION_RULES
-        and (chain not in SNEAKER_SHOPS or query is None or sports_search(query))
-    }
+    return NF_BROAD.get(nf_key(text)) or ({k} if (k := nf_item(text)) else set())
 
 
 @lru_cache(maxsize=2048)
@@ -1963,62 +1539,7 @@ def nf_brands_in(key):
     return tuple(normal(brand) for brand in NF_NAMES if has(key, normal(brand)))
 
 
-def beauty_match(q, name):
-    wanted = nf_targets(q)
-    item = nf_item(name)
-    if item not in BEAUTY:
-        return False
-    if nf_key(q) in BEAUTY_GROUPS:
-        return item in wanted
-    key = normal(name)
-    query = normal(q)
-    for brand in (
-        "dior",
-        "chanel",
-        "armani",
-        "nivea",
-        "balea",
-        "isana",
-        "aveo",
-        "alverde",
-        "alterra",
-        "denkmit",
-        "domol",
-        "hugo boss",
-        "calvin klein",
-        "lancome",
-        "gucci",
-        "prada",
-        "versace",
-        "pampers",
-        "ariel",
-        "persil",
-    ):
-        if has(query, brand) and not has(key, brand):
-            return False
-    if BEAUTY[item] == "duft":
-        for pattern in (
-            r"\b(?:damen|frau|women|femme|damenduft|damenparfuem|damenparfum)\b",
-            r"\b(?:herren|mann|men|homme|herrenduft|herrenparfuem|herrenparfum)\b",
-        ):
-            if re.search(pattern, query) and not re.search(pattern, key):
-                return False
-    if "Parfüm" in wanted:
-        return BEAUTY[item] == "duft"
-    if wanted & {"Damenduft", "Herrenduft"}:
-        target = next(iter(wanted))
-        gender = (
-            r"\b(?:herren|mann|men|homme|herrenduft|herrenparfuem|herrenparfum)\b"
-            if target == "Herrenduft"
-            else r"\b(?:damen|frau|women|femme|damenduft|damenparfuem|damenparfum)\b"
-        )
-        return BEAUTY[item] == "duft" and bool(re.search(gender, key))
-    return item in wanted
-
-
 def nf_match(query, product, category_text=""):
-    if (items := nf_targets(query)) and items <= BEAUTY.keys():
-        return beauty_match(query, product)
     wanted = nf_targets(query)
     if not wanted:
         return None
@@ -2035,9 +1556,7 @@ def nf_match(query, product, category_text=""):
         return True
     found = nf_item(product)
     if found in MODE_ITEMS and wanted & MODE_ITEMS:
-        return any(found in MODE_RELATED.get(k, {k}) for k in wanted) and style_matches(
-            query, product
-        )
+        return any(found in MODE_RELATED.get(k, {k}) for k in wanted)
     if found in wanted:
         return True
     if key in (
@@ -3671,8 +3190,6 @@ def pantry_targets(text):
 
 
 def pantry_match(query, name, amount=""):
-    if mode_targets(query):
-        return None
     wanted = pantry_targets(query)
     key, core, attrs = food_words(query)
     if not wanted and (not attrs or key in DG):
@@ -3748,8 +3265,6 @@ def category(text):
 
 
 def targets(q):
-    if items := mode_targets(q):
-        return items
     if items := pantry_targets(q):
         return set(items)
     if normal(q) == "vorrat":
@@ -3769,8 +3284,6 @@ def targets(q):
 
 
 def matches(q, name, k):
-    if mode_targets(q):
-        return nf_match(q, name)
     if (answer := pantry_match(q, name)) is not None:
         return answer
     if k in PANTRY and normal(q) in (
@@ -3900,24 +3413,20 @@ def update(pos):
     with cache_db() as c:
         c.execute(
             "INSERT OR REPLACE INTO koeln_filialen_cache VALUES(?,?,?,?)",
-            (*pos, time.time(), json.dumps([(*r, "shops_v5") for r in rows])),
+            (*pos, time.time(), json.dumps([(*r, "shops_v4") for r in rows])),
         )
 
 
 @st.cache_resource
 def offline_extra():
     # OSM / BBBike, ODbL. Ergänzende Filialen aus denselben vier Stadtauszügen.
-    rows = json.loads(
+    return json.loads(
         zlib.decompress(
             base64.b64decode(
                 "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"
             )
         )
     )
-
-    for row in rows:
-        row[1] = display_address(row[1])
-    return rows
 
 
 @st.cache_resource
@@ -3930,22 +3439,7 @@ def offline_mode():
             )
         )
     )
-    return [
-        (sneaker_chain(c or n) or c or n, display_address(a), y / 1e6, x / 1e6, n)
-        for y, x, a, n, c in data
-    ]
-
-
-# OSM / BBBike, ODbL. Parfümerien aus den vier vorhandenen Stadtauszügen.
-@st.cache_resource
-def offline_beauty():
-    return json.loads(
-        zlib.decompress(
-            base64.b64decode(
-                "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"
-            )
-        )
-    )
+    return [(c or n, a, y / 1e6, x / 1e6, n) for y, x, a, n, c in data]
 
 
 def nearby(origin):
@@ -3965,10 +3459,10 @@ def nearby(origin):
     cached = json.loads(row[1]) if row else []
     if (
         not cached
-        or any(len(r) != 6 or r[-1] != "shops_v5" for r in cached)
+        or any(len(r) != 6 or r[-1] != "shops_v4" for r in cached)
         or time.time() - row[0] > 86400
     ):
-        job_key = ("shops_v5", *cell)
+        job_key = ("shops_v4", *cell)
         pool, lock, jobs, _, _ = resources()
         with lock:
             if job_key not in jobs or time.time() - jobs[job_key][0] > 300:
@@ -4009,14 +3503,14 @@ def nearby(origin):
         if abs(f[2] - origin[0]) < 0.05 and abs(f[3] - origin[1]) < 0.081
     ]
     candidates = json.loads(row[1]) if row else backup
-    if not row or any(len(r) != 6 or r[-1] != "shops_v5" for r in candidates):
-        candidates = candidates + offline_extra() + offline_mode() + offline_beauty()
+    if not row or any(len(r) != 6 or r[-1] != "shops_v4" for r in candidates):
+        candidates = candidates + offline_extra() + offline_mode()
 
     # Bei einer Doppelmeldung durch Gebäude und Punkt den konkreten Namen bevorzugen.
     def quality(r):
         return (
             len(r) > 4 and normal(r[4]) != normal(r[0]),
-            not missing_street(r[1]),
+            "fehlt" not in r[1],
             len(r[4]) if len(r) > 4 else 0,
         )
 
@@ -4025,10 +3519,11 @@ def nearby(origin):
         dist = km(origin, (y, x))
         if dist > RADIUS:
             continue
-        # Bestehende Filial-Caches ohne erneuten Netzabruf normalisieren.
-        chain = sneaker_chain(chain) or chain
         if chain in MARKETS and (
-            chain == "ALDI" or missing_street(addr) or not re.search(r", \d{5} .", addr)
+            chain == "ALDI"
+            or not addr
+            or "fehlt" in addr
+            or not re.search(r", \d{5} .", addr)
         ):
             for k, a, b, l, *_ in backup:
                 if (chain == k or (chain == "ALDI" and k.startswith("ALDI "))) and km(
@@ -4037,12 +3532,12 @@ def nearby(origin):
                     if name == chain:
                         name = k
                     chain = k
-                    if missing_street(addr) and not missing_street(a):
+                    if not addr or "fehlt" in addr:
                         addr = a
-                    elif addr and not re.search(r", \d{5} .", addr) and ", " in a:
+                    elif not re.search(r", \d{5} .", addr) and ", " in a:
                         addr = addr.partition(", ")[0] + ", " + a.partition(", ")[2]
                     break
-        addr = display_address(addr)
+        addr = addr or "Adresse fehlt in OSM"
 
         if chain != LOCAL_MODE and any(
             chain == k
@@ -4050,15 +3545,15 @@ def nearby(origin):
             and (
                 (
                     addr == a
-                    and not missing_street(addr)
+                    and "fehlt" not in addr
                     and re.search(r"\d", addr.split(",")[0])
                 )
                 or (
                     km((y, x), (b, l)) < 0.06
                     and (
                         addr == a
-                        or missing_street(addr)
-                        or missing_street(a)
+                        or "fehlt" in addr
+                        or "fehlt" in a
                         or normal(addr.partition(",")[0]) == normal(a.partition(",")[0])
                     )
                 )
@@ -4268,7 +3763,6 @@ def reference_card(
 def shop_street(chain, street, lat, lon):
     # Die unveränderte Straße bleibt für Eingabe, SQLite und Routen erhalten.
     name = st.session_state.get("shop_names", {}).get((chain, street, lat, lon))
-    street = display_address(street)
     if name and normal(name) != normal(chain):
         return f"{name} · {street}"
     return street
@@ -4301,7 +3795,7 @@ def umkreis(start):
     ):
         st.caption(status)
         st.caption(
-            "5 km Luftlinie · Fußweg grob geschätzt mit Faktor 1,3. Tatsächliche Route über den Button prüfen. „Zentrum / Innenstadt“ steht für eine fehlende Straßenangabe. Die Route führt zu den hinterlegten Marktkoordinaten."
+            "5 km Luftlinie · Fußweg grob geschätzt mit Faktor 1,3. Tatsächliche Route über den Button prüfen. Fehlende Adressen sind in OpenStreetMap nicht vollständig erfasst."
         )
         if shops:
 
@@ -4315,8 +3809,7 @@ def umkreis(start):
                 dist = haversine(start, s[3:])
                 name = names.get((s[0], s[1], s[3], s[4]), s[0])
                 prefix = name if normal(name) == normal(s[0]) else f"{s[0]} · {name}"
-                address = ", ".join(part for part in s[1:3] if part)
-                return f"{prefix} · {address} · {dist:.2f} km"
+                return f"{prefix} · {s[1]}, {s[2]} · {dist:.2f} km"
 
             s = st.selectbox("Filialen nach Luftlinie", subset, format_func=label)
             st.text(label(s))
@@ -4339,7 +3832,7 @@ def umkreis(start):
 def filialfortschritt(start):
     _, _, jobs, _, _ = resources()
     cell = tuple(round(q, 2) for q in start)
-    job_key = ("shops_v5", *cell)
+    job_key = ("shops_v4", *cell)
     if job_key not in jobs or jobs[job_key][1].done():
         st.rerun()
     st.caption("Filialen werden im Hintergrund aktualisiert …")
@@ -4609,10 +4102,6 @@ def expand_references():
 def setup(db, heute):
     with db:
         db.execute("BEGIN IMMEDIATE")
-        db.execute("""CREATE TABLE IF NOT EXISTS mode_aktionen(
-            id INTEGER PRIMARY KEY, region TEXT NOT NULL, kette TEXT NOT NULL,
-            sortiment TEXT NOT NULL, aktion TEXT NOT NULL, von TEXT NOT NULL, bis TEXT NOT NULL,
-            UNIQUE(region,kette,sortiment,aktion,von,bis), CHECK(von<=bis))""")
         db.execute("""CREATE TABLE IF NOT EXISTS frische_referenz(
            produkt TEXT,kette TEXT,art TEXT,marke TEXT,gramm INTEGER CHECK(gramm>0),
            cent INTEGER CHECK(cent>0),PRIMARY KEY(produkt,kette,art))""")
@@ -4971,7 +4460,6 @@ def lesen(daten):
                 name = MENGE.sub("", links).strip(" -*:;€|")
                 if (
                     nf_item(links)
-                    and nf_item(links) not in BEAUTY
                     and m
                     and basis(m[0])
                     and basis(m[0])[1] in ("kg", "l")
@@ -5183,11 +4671,8 @@ def abruf(
                     kat = (o.get("categories") or ["Sonstiges"])[0]
                     if item := nf_item(name):
                         kat = NF_GROUPS[item]
-                        if item in MODE_ITEMS:
-                            name = style_title(name, o.get("description") or "")
-                        if item not in BEAUTY and (
-                            menge == "k. A."
-                            or (basis(menge) and basis(menge)[1] in ("kg", "l"))
+                        if menge == "k. A." or (
+                            basis(menge) and basis(menge)[1] in ("kg", "l")
                         ):
                             menge = "1 Stück"
                     if markt in ("MediaMarkt", "Saturn") and not nf_item(name):
@@ -5556,140 +5041,6 @@ def adresse(markt, ort):
     return (ort.split(",")[0], " ".join(re.findall(r"\b\d{5}\b", ort) + [town]), *point)
 
 
-SALE_GROUPS = {
-    "Alle Modeartikel": MODE_ITEMS,
-    "Strickwaren": MODE_GROUPS["strickwaren"],
-    "Bekleidung": MODE_GROUPS["kleidung"],
-    "Schuhe": FOOTWEAR,
-    "Streetwear": STREETWEAR,
-    "Accessoires": ACCESSORIES,
-}
-
-
-def sale_season(today):
-    if today.month in (12, 1, 2):
-        return "Winterschlussverkauf"
-    if today.month in (6, 7, 8):
-        return "Sommerschlussverkauf"
-    return "Mid-Season-Sale"
-
-
-def sale_link(chain):
-    url = "https://www.google.de/search?" + urlencode(
-        {"q": f"{chain} Sale Damen Herren"}
-    )
-    return f'<a class="sale-link" href="{escape(url)}" target="_blank" rel="noopener noreferrer nofollow">Aktuelle Sale-Angebote bei {escape(chain)} ↗</a>'
-
-
-def fashion_links(chain, search, today=None):
-    if chain not in FASHION_RULES:
-        return search
-    season = sale_season(today or datetime.now(BERLIN).date())
-    return (
-        f'<div class="sale-season"><span>SALE · {season}</span>'
-        "<small>Saisonaler Sale / Rabattaktion möglich</small></div>"
-        f'<div class="sale-actions"><div>{search}</div>{sale_link(chain)}</div>'
-    )
-
-
-def save_sale(db, city, chain, scope, details, begin, end):
-    details = " ".join(details.split())
-    region = city_key(city)
-    if not region or chain not in FASHION_RULES or scope not in SALE_GROUPS:
-        raise ValueError("Bitte Ort, Modekette und Warengruppe prüfen.")
-    if not details or len(details) > 180:
-        raise ValueError("Bitte eine Aktion mit höchstens 180 Zeichen eintragen.")
-    if not begin or not end or end < begin:
-        raise ValueError("Das Enddatum muss am oder nach dem Startdatum liegen.")
-    with db:
-        cursor = db.execute(
-            """INSERT OR IGNORE INTO mode_aktionen
-        (region,kette,sortiment,aktion,von,bis) VALUES (?,?,?,?,?,?)""",
-            (region, chain, scope, details, begin.isoformat(), end.isoformat()),
-        )
-    return bool(cursor.rowcount)
-
-
-def sale_form(db, heute):
-    city = st.session_state.get("city", "")
-    with st.form("mode_rabatt"):
-        st.subheader("Mode-Rabattaktion eintragen")
-        st.caption(
-            "Die Aktion ist für alle Tester in der aktuellen Prospektregion sichtbar, wenn eine Filiale der Kette im Umkreis liegt. Bitte nur veröffentlichte Aktionen eintragen."
-        )
-        chains = sorted(FASHION_RULES, key=str.casefold)
-        chain = st.selectbox(
-            "Modekette", chains, index=chains.index("C&A"), key="sale_chain"
-        )
-        scope = st.selectbox("Gilt für", list(SALE_GROUPS), key="sale_scope")
-        details = st.text_input(
-            "Rabattaktion",
-            placeholder="z. B. 20 % auf Strickwaren",
-            max_chars=180,
-            key="sale_details",
-        )
-        begin = st.date_input(
-            "Aktionsbeginn", heute, format="DD.MM.YYYY", key="sale_from"
-        )
-        end = st.date_input(
-            "Aktionsende",
-            heute + timedelta(days=6),
-            min_value=heute,
-            format="DD.MM.YYYY",
-            key="sale_until",
-        )
-        submitted = st.form_submit_button(
-            "Rabattaktion speichern", disabled=not city, width="stretch"
-        )
-    if submitted:
-        try:
-            if save_sale(db, city, chain, scope, details, begin, end):
-                st.success(f"Aktion für {city} gespeichert.")
-            else:
-                st.info("Diese Aktion ist bereits eingetragen.")
-        except ValueError as exc:
-            st.warning(str(exc))
-        except sqlite3.Error:
-            st.error("Speichern fehlgeschlagen. Bitte erneut versuchen.")
-
-
-def active_sales(db, heute, city, nearby_chains, queries):
-    day = heute.isoformat()
-    rows = db.execute(
-        """SELECT kette,sortiment,aktion,von,bis FROM mode_aktionen
-    WHERE region=? AND ? BETWEEN von AND bis ORDER BY bis,id DESC""",
-        (city_key(city), day),
-    )
-    for chain, scope, details, begin, end in rows:
-        if chain not in nearby_chains or scope not in SALE_GROUPS:
-            continue
-        for query in queries:
-            if sports_shop(chain) and not sports_search(query):
-                continue
-            items = mode_targets(query) & SALE_GROUPS[scope]
-            if any(chain in STANDARD_PREISE[item]["cent"] for item in items):
-                yield chain, scope, details, begin, end
-                break
-
-
-def show_sales(db, heute, nearby_chains, queries):
-    sales = list(active_sales(db, heute, st.session_state.city, nearby_chains, queries))
-    if not sales:
-        return
-    st.subheader("Aktuelle Modeaktionen in deiner Nähe")
-    st.caption(
-        "Manuell eingetragen · Konditionen vor Ort prüfen. Rabatte sind nicht in die Einkaufssumme eingerechnet."
-    )
-    for chain, scope, details, begin, end in sales:
-        period = (
-            f"{date.fromisoformat(begin):%d.%m.%Y} – {date.fromisoformat(end):%d.%m.%Y}"
-        )
-        st.html(
-            f'<section class="pr-card sale-note"><div class="pr-row">{shop_badge(chain)}<small>{period}</small></div>'
-            f"<b>{escape(details)}</b><small>{escape(scope)}</small>{sale_link(chain)}</section>"
-        )
-
-
 def schnell(db, heute):
     with st.form("vorort"):
         st.subheader("Lokalen Markt-Preis eintragen")
@@ -5778,7 +5129,6 @@ def upload(db, heute):
             "Prospektregion · " + (st.session_state.city or "Ort noch unbekannt")
         )
         schnell(db, heute)
-        sale_form(db, heute)
         st.subheader("PDF manuell hochladen")
         markt = st.selectbox("Händler für den Prospekt", local_markets())
         art = st.radio("Angebotsart", [WOCHE, AKTION])
@@ -5952,8 +5302,6 @@ CHIPS = [
     ("🐟 Fischabteilung", "Fischabteilung", None),
     ("👕 Mode", "Mode", None),
     ("👟 Schuhe", "Schuhe", None),
-    ("Drogerie", "Drogerie", None),
-    ("Parfüm / Kosmetik", "Parfüm / Kosmetik", None),
 ]
 SHOP_COLORS = {
     "REWE": ("#c32333", "white"),
@@ -6009,6 +5357,7 @@ def quick_start():
                 on_click=chip_action,
                 args=(i,),
             )
+        st.link_button("🌍 Reise-eSIM (Simbye)*", "https://awin1.com/cread=php?awinmid=107814&awinaffid=3194647")
     if "saved_list" in s:
         with st.container(horizontal=True):
             st.button(
@@ -6077,7 +5426,7 @@ def today_cards(local, start):
         karte(a, d, start, None, diff)
 
 
-def karte(a, km, start, key, diff=None, scope=""):
+def karte(a, km, start, key, diff=None):
     dist = f"{km:.1f}".replace(".", ",")
     bis = date.fromisoformat(a["gueltig_bis"])
     art = escape(a["art"])
@@ -6089,7 +5438,7 @@ def karte(a, km, start, key, diff=None, scope=""):
     if a["quelle"]:
         label = "Preisquelle" if a["preisfiliale"] else "Regionalangebot"
         quelle = f' · <a href="{escape(a["quelle"])}" target="_blank" rel="noopener noreferrer">{label}</a>'
-    with st.container(border=False, key=f"panel_{scope}{a['id']}_{hash(key)}"):
+    with st.container(border=False, key=f"panel_{a['id']}_{hash(key)}"):
         fertig = bool(key and st.session_state.get(key, False))
         if a["art"] in ("Beispiel", "Bestand"):
             label = f'<span class="pr-tag">{art}</span>'
@@ -6114,8 +5463,6 @@ def karte(a, km, start, key, diff=None, scope=""):
           <div class="pr-row"><div class="pr-product"><b>{escape(a["produkt"])}</b><small>{escape(a["menge"])}</small></div>
           <strong>{euro(a["preis_cent"])}</strong></div>
           {saving}
-          {beauty_links(a.get("mode_query", a["produkt"]), a["markt"]) if a.get("gruppe") in BEAUTY else ""}
-          {fashion_links(a["markt"], search_anchor(a["markt"], a.get("mode_query", a["produkt"]))) if a.get("gruppe") in MODE_ITEMS and a["markt"] in FASHION_RULES else ""}
           <div>📍 {dist} km · {escape(shop_street(a["markt"], a["strasse"], a["lat"], a["lon"]))}, {escape(a["plz"])}</div>
           <small>{art} · bis {bis:%d.%m.%Y} {escape(a["kategorie"] or "")}{quelle}</small>
           <small>{escape(a["hinweis"])}</small>
@@ -6175,7 +5522,6 @@ def zuordnen(row, start, auswahl):
             a["hinweis"] = "Regionalangebot · Preis für diese Filiale nicht bestätigt."
 
     a["strasse"], a["plz"], a["lat"], a["lon"] = ziel
-    a["strasse"] = display_address(a["strasse"])
     return a, km
 
 
@@ -6240,14 +5586,10 @@ def standard_cards(
         return False
     if title in MODE_ITEMS:
         if direct:
-            st.caption(
-                "Standardmarke / Richtpreis – kein bestätigter Aktionspreis für den Artikel"
-            )
+            st.caption("Standardmarke / Richtpreis – aktuell kein Sonderangebot")
     elif not nonfood or direct:
         st.caption("Eigenmarke / Standardpreis – aktuell kein Sonderangebot")
     label = f"{title} · {size} · {len(rows)} Kette" + ("n" if len(rows) != 1 else "")
-    if title in MODE_ITEMS and search_term and not direct:
-        label += f" · ab ca. {euro(rows[0][0])}"
     if direct:
         st.write(label)
         panel = st.container()
@@ -6265,23 +5607,11 @@ def standard_cards(
             url = route(start, dict(lat=y, lon=x), "walking")
             km = f"{distance:.2f}".replace(".", ",")
             product = nf_description(chain, title) if nonfood else f"{title} · {size}"
-            if title in MODE_ITEMS and search_term:
-                search = "".join(
-                    f"<div>{search_anchor(chain, term)} · {escape(term)}</div>"
-                    for term in search_term
-                    if chain not in SNEAKER_SHOPS or sports_search(term)
-                )
-            else:
-                term = search_term or (
-                    title if title in MODE_ITEMS or not nonfood else None
-                )
-                search = search_anchor(chain, term) if term else ""
-            if title in MODE_ITEMS:
-                search = fashion_links(chain, search)
+            search = search_anchor(chain, search_term) if search_term else ""
             html.append(
                 f'<section class="pr-card pr-standard"><div class="pr-row">{shop_badge(chain)}<strong>{euro(cents)}</strong></div>'
                 f"<b>{escape(product)}</b>{search}"
-                f"<small>📍 {km} km · {escape(shop_street(chain, street, y, x))}{escape(', ' + city) if city else ''}</small>"
+                f"<small>📍 {km} km · {escape(shop_street(chain, street, y, x))}, {escape(city)}</small>"
                 f'<div class="pr-travel"><a class="pr-walk" href="{url}" target="_blank" rel="noopener noreferrer">Fußweg</a>'
                 f"{uber_button(chain, street, y, x)}</div></section>"
             )
@@ -6290,14 +5620,6 @@ def standard_cards(
 
 
 def passt(wort, a):
-    if (items := nf_targets(wort)) and items <= BEAUTY.keys():
-        return beauty_match(wort, a["produkt"])
-    # Auch gespeicherte Prospekte müssen zum Sortiment des Händlers passen.
-    if "markt" in a.keys() and sports_shop(a["markt"]):
-        if not sports_search(wort) or nf_item(a["produkt"]) not in SPORTS_RANGE:
-            return False
-    if mode_targets(wort):
-        return nf_match(wort, a["produkt"])
     if (answer := pantry_match(wort, a["produkt"], a["menge"])) is not None:
         return answer
     match = nf_match(
@@ -6349,33 +5671,37 @@ STORE_SEARCH = {
     "Lidl": ("https://www.lidl.de/q/search", "q"),
     "Kaufland": ("https://www.kaufland.de/s/", "search_value"),
 }
+STORE_DOMAINS = {
+    "EDEKA": "edeka.de",
+    "ALDI": "aldi.de",
+    "ALDI NORD": "aldi-nord.de",
+    "ALDI SÜD": "aldi-sued.de",
+    "Netto": "netto-online.de",
+    "Penny": "penny.de",
+    "Globus": "globus.de",
+    "Norma": "norma-online.de",
+    "HIT": "hit.de",
+    "tegut": "tegut.com",
+    "Alnatura": "alnatura.de",
+    "Denns": "denns-biomarkt.de",
+    "Müller": "mueller.de",
+}
 
 
 def store_search(chain, query):
-    if chain in FASHION_RULES:
-        return "https://www.google.de/search?" + urlencode(
-            {
-                "tbm": "shop",
-                "hl": "de",
-                "gl": "de",
-                "q": f"{query.strip()} {chain.strip()}",
-            }
-        )
     if chain in STORE_SEARCH:
         url, param = STORE_SEARCH[chain]
         return url + "?" + urlencode({param: query})
+    domain = STORE_DOMAINS.get(chain)
     return "https://www.google.de/search?" + urlencode(
-        {"q": f"{query.strip()} {chain.strip()}"}
+        {"q": ("site:" + domain if domain else chain) + " " + query}
     )
 
 
 def search_anchor(chain, query):
-    if chain in FASHION_RULES:
-        label = "Google Shopping · " + chain
-    elif chain in STORE_SEARCH:
-        label = "Bei " + chain + " suchen"
-    else:
-        label = "Websuche · " + chain
+    label = (
+        "Bei " + chain + " suchen" if chain in STORE_SEARCH else "Websuche · " + chain
+    )
     return f'<a href="{escape(store_search(chain, query))}" target="_blank" rel="noopener noreferrer nofollow">{escape(label)} ↗</a>'
 
 
@@ -6464,8 +5790,6 @@ OTHER_RANGES = {
 
 
 def similar_group(query):
-    if mode_targets(query):
-        return "Mode"
     key, core, attrs = food_words(query)
     if item := pantry_product(query):
         return PANTRY[item]
@@ -6481,14 +5805,6 @@ def similar_group(query):
 
 def model_ranges(query):
     group = similar_group(query)
-    if group == "Mode":
-        by_chain = {}
-        for item in mode_targets(query):
-            for chain, cents in mode_prices(item, query).items():
-                by_chain.setdefault(chain, []).append(cents)
-        return group, {
-            chain: (min(values), max(values)) for chain, values in by_chain.items()
-        }
     if group in OTHER_RANGES:
         return group, {
             c: span
@@ -6569,7 +5885,7 @@ def nearby_estimates(start, query, item, choices):
         cards.append(
             f'<section class="pr-card pr-standard"><div class="pr-row">{shop_badge(chain)}<strong>{escape(price)}</strong></div>'
             f"<small>{escape(subtitle)}</small>"
-            f"<small>📍 {km} km · {escape(shop_street(chain, street, y, x))}{escape(', ' + town) if town else ''}</small>"
+            f"<small>📍 {km} km · {escape(shop_street(chain, street, y, x))}, {escape(town)}</small>"
             f"<div>{search_anchor(chain, query)}</div>"
             f'<div class="pr-travel"><a class="pr-walk" href="{url}" target="_blank" rel="noopener noreferrer">Fußweg</a>'
             f"{uber_button(chain, street, y, x)}</div></section>"
@@ -6608,87 +5924,13 @@ def estimated_products(start, requests_by_product, choices):
             nearby_estimates(start, query, item, choices)
 
 
-def beauty_links(term, chain):
-    shop = "https://www.google.de/search?" + urlencode(
-        {"tbm": "shop", "hl": "de", "gl": "de", "q": term + " " + chain}
-    )
-    url = BEAUTY_LINKS.get(chain) or (
-        "https://www.google.de/search?" + urlencode({"q": chain + " Angebote Coupons"})
-    )
-    return (
-        f'<div class="sale-actions"><a href="{escape(shop)}" target="_blank" rel="noopener noreferrer">Google Shopping · {escape(chain)} ↗</a>'
-        f'<a class="sale-link" href="{escape(url)}" target="_blank" rel="noopener noreferrer">Aktuelle Angebote &amp; Coupons bei {escape(chain)} ↗</a></div>'
-    )
-
-
-def beauty_fallback(start, term, item, excluded):
-    entry = STANDARD_PREISE[item]
-    stores = st.session_state.get("filialen", [])
-    rows = standard_rows(start, stores, entry["cent"])
-    cards = []
-    for cent, d, chain, street, town, y, x in rows:
-        if chain in excluded:
-            continue
-        brand = entry["marken"].get(chain, "Sortimentsvergleich")
-        label = "Eigenmarke" if brand != "Sortimentsvergleich" else "Standardpreis"
-        size = entry["menge"]
-        rate = basis(size)
-        unit = " · " + unit_label(cent / 100 / rate[0], rate[1]) if rate else ""
-        distance = f"{d:.2f}".replace(".", ",")
-        address = ", ".join(filter(None, [shop_street(chain, street, y, x), town]))
-        link = route(start, dict(lat=y, lon=x), "walking")
-        cards.append(
-            f'<section class="pr-card pr-standard"><div class="pr-row">{shop_badge(chain)}<strong>ca. {euro(cent)}</strong></div>'
-            f"<b>{escape(brand)} · {escape(item)}</b><small>{label} · Richtpreis · {escape(size + unit)}</small>"
-            f"<small>📍 {distance} km · {escape(address)}</small>{beauty_links(term, chain)}"
-            f'<div class="pr-travel"><a class="pr-walk" href="{link}" target="_blank" rel="noopener noreferrer">Fußweg</a>{uber_button(chain, street, y, x)}</div></section>'
-        )
-    if cards:
-        st.html("".join(cards))
-    if not rows:
-        st.caption(
-            "Keine passende Filiale in den geladenen Umkreisdaten. Überregionale Richtpreise und Onlinesuche"
-        )
-        for chain, cent in entry["cent"].items():
-            st.html(
-                f"<b>{escape(chain)} · {escape(entry['marken'].get(chain, item))} · {euro(cent)} für {escape(entry['menge'])}</b>"
-                + beauty_links(term, chain)
-            )
-    elif "Flaconi" in entry["cent"] and not any(row[2] == "Flaconi" for row in rows):
-        st.caption("Flaconi · Online-Suche ohne lokale Filialzuordnung")
-        st.html(beauty_links(term, "Flaconi"))
-
-
-def show_beauty(start, requests):
-    if not requests:
-        return
-    st.subheader("Drogerie & Parfümerie")
-    st.caption(
-        "Nächste Filiale je Kette ohne passendes Aktionsangebot. Eigenmarken und Vergleichspreise sind Beispiele für die Produktgruppe. Bestand und Preis vor Ort bitte prüfen. Richtwerte zählen nicht zur Summe."
-    )
-    for i, ((term, item), excluded) in enumerate(requests.items()):
-        if len(requests) > 2:
-            with st.expander(
-                f"{item} · {STANDARD_PREISE[item]['menge']}",
-                key=f"care_{i}",
-                on_change="rerun",
-            ) as panel:
-                if panel.open:
-                    beauty_fallback(start, term, item, excluded)
-        else:
-            st.text(term)
-            beauty_fallback(start, term, item, excluded)
-
-
-def mode_flyers(db, heute, start, filterwahl, queries):
+def mode_flyers(db, heute, start, filterwahl):
     if filterwahl == "Nur PDF":
         return
     city = st.session_state.city
     nearby_chains = naechste(start, city)
     links = []
     for chain, title, begin, end, url in meta(db, city_key(city) + ":mode_flyers", []):
-        if sports_shop(chain) and not any(sports_search(q) for q in queries):
-            continue
         if chain in nearby_chains and begin <= heute.isoformat() <= end:
             until = date.fromisoformat(end)
             links.append(
@@ -6701,15 +5943,11 @@ def mode_flyers(db, heute, start, filterwahl, queries):
         st.html("<br>".join(links))
 
 
-def local_fashion(start, queries):
-    allow_sports = any(sports_search(q) for q in queries)
+def local_fashion(start):
     shops = sorted(
         (haversine(start, (y, x)), name, street, town, y, x)
         for name, street, town, y, x in st.session_state.get("filialen", [])
-        if name not in MARKETS
-        and name != LOCAL_MODE
-        and not sneaker_chain(name)
-        and (allow_sports or not sports_shop(name))
+        if name not in MARKETS and name != LOCAL_MODE
     )
     cards = []
     for distance, name, street, town, y, x in shops[:8]:
@@ -6719,7 +5957,7 @@ def local_fashion(start, queries):
         km = f"{distance:.2f}".replace(".", ",")
         cards.append(
             f'<section class="pr-card pr-standard"><b>{escape(name)}</b>'
-            f"<small>📍 {km} km · {escape(display_address(street))}{escape(', ' + town) if town else ''}</small>"
+            f"<small>📍 {km} km · {escape(street)}, {escape(town)}</small>"
             f'<div class="pr-travel"><a class="pr-walk" href="{url}" target="_blank" rel="noopener noreferrer">Fußweg</a>'
             f"{uber_button(name, street, y, x)}</div></section>"
         )
@@ -6788,11 +6026,8 @@ def einkauf(db, heute, start, liste, filterwahl):
     standard = {}
     ohne_aktion = set()
     details = []
-    care = {}
-    care_deals = {}
     mode_queries = set()
     mode_deals = {}
-    style_searches = {}
     suggestions = {}
     search_terms = {}
     original = {}
@@ -6800,89 +6035,42 @@ def einkauf(db, heute, start, liste, filterwahl):
         if line.strip():
             original.setdefault(line.strip().casefold(), line.strip())
     for wort, typed in original.items():
-        # Pro Suchzeile die Originalform inklusive Farbe und Schnitt erhalten.
-        mode = mode_targets(wort)
-        cosmetics = nf_targets(wort)
-        if not cosmetics <= BEAUTY.keys():
-            cosmetics = set()
-        treffer = [
-            (dict(a, mode_query=typed) if mode or cosmetics else a, km)
-            for a, km in lokal
-            if passt(wort, a)
-        ]
+        treffer = [(a, km) for a, km in lokal if passt(wort, a)]
         angebote = [
             (a, d) for a, d in treffer if a["art"] in (WOCHE, AKTION, "Kurzaktion")
         ]
-        # Die Modeentscheidung gilt für die komplette Suchzeile, auch wenn
-        # es lokal weder ein passendes Angebot noch eine bekannte Kette gibt.
-        food = frozenset()
-        if cosmetics:
-            for item in sorted(cosmetics):
-                term = typed if len(cosmetics) == 1 else item
-                excluded = {
-                    a["markt"]
-                    for a, _ in angebote
-                    if len(cosmetics) == 1 or a["gruppe"] == item
-                }
-                care[term, item] = excluded
-            if len(cosmetics) > 1:
-                care_deals.update({a["id"]: (a, d) for a, d in angebote})
+        food = pantry_targets(wort)
+        if normal(wort) == "vorrat":
+            food = frozenset(PANTRY)
+        if not food and not treffer and (base := category(wort)) in PANTRY:
+            food = frozenset({base})
+        if food:
+            for title in sorted(food):
+                offered = [a for a, _ in angebote if a["gruppe"] == title]
+                if not offered or (
+                    title in refs
+                    and all(
+                        a["grund"] is not None and a["grund"] > refs[title][0]
+                        for a in offered
+                    )
+                ):
+                    link_term = typed if len(food) == 1 else title
+                    if len(food) > 1 and food_words(wort)[2]:
+                        link_term = title + " " + " ".join(sorted(food_words(wort)[2]))
+                    suggestions[link_term, title] = None
+            if not treffer and normal(wort) != "vorrat":
                 continue
-            if not treffer:
-                continue
-        elif mode:
-            mode_queries.update(mode)
-            if angebote and len(mode) > 1:
+        nf = nf_targets(wort)
+        if nf and nf <= MODE_ITEMS:
+            mode_queries.update(nf & MODE_ITEMS)
+            if nf <= MODE_ITEMS and len(nf) > 1 and angebote:
                 mode_deals.update({a["id"]: (a, d) for a, d in angebote})
                 continue
-            if not angebote:
-                for item in sorted(mode):
-                    entry = standard.setdefault(
-                        item, {**STANDARD_PREISE[item], "cent": {}}
-                    )
-                    entry["cent"].update(mode_prices(item, wort))
-                    style_searches.setdefault(item, []).append(typed)
-                if not treffer:
-                    continue
-        else:
-            food = pantry_targets(wort)
-            if normal(wort) == "vorrat":
-                food = frozenset(PANTRY)
-            if not food and not treffer and (base := category(wort)) in PANTRY:
-                food = frozenset({base})
-            if food:
-                for title in sorted(food):
-                    offered = [a for a, _ in angebote if a["gruppe"] == title]
-                    if not offered or (
-                        title in refs
-                        and all(
-                            a["grund"] is not None and a["grund"] > refs[title][0]
-                            for a in offered
-                        )
-                    ):
-                        link_term = typed if len(food) == 1 else title
-                        if len(food) > 1 and food_words(wort)[2]:
-                            link_term = (
-                                title + " " + " ".join(sorted(food_words(wort)[2]))
-                            )
-                        suggestions[link_term, title] = None
-                if not treffer and normal(wort) != "vorrat":
-                    continue
-            nf = nf_targets(wort)
-            if nf and not angebote:
-                for product in sorted(nf):
-                    if product in MODE_ITEMS:
-                        standard.setdefault(
-                            product,
-                            {
-                                **STANDARD_PREISE[product],
-                                "cent": mode_prices(product, wort),
-                            },
-                        )
-                    else:
-                        standard[product] = STANDARD_PREISE[product]
-                if not treffer:
-                    continue
+        if nf and not angebote:
+            for product in sorted(nf):
+                standard[product] = STANDARD_PREISE[product]
+            if not treffer:
+                continue
         if angebote:
             treffer = angebote
         elif (item := standard_key(wort)) and basis(wort) in (
@@ -6917,7 +6105,11 @@ def einkauf(db, heute, start, liste, filterwahl):
                 continue
             if k not in refs:
                 continue
-            if not treffer and len(gruppen - {None}) == 1:
+            if (
+                not treffer
+                and len(gruppen - {None}) == 1
+                and normal(typed) != normal(k)
+            ):
                 search_terms[k] = typed
             if k in PANTRY and food:
                 # Bereits als lokale Vergleichskarte eingeplant. Ein teures
@@ -6976,15 +6168,7 @@ def einkauf(db, heute, start, liste, filterwahl):
             vergleichbar += 1
 
     st.subheader("Deine Bestpreise")
-    for a, d, key in korb:
-        if a["gruppe"] in BEAUTY:
-            care_deals.pop(a["id"], None)
-            karte(a, d, start, key, card_savings[key])
-    for a, d in sorted(care_deals.values(), key=lambda x: (x[0]["preis_cent"], x[1])):
-        karte(a, d, start, None, scope="care")
-    show_beauty(start, care)
     if mode_queries:
-        show_sales(db, heute, regional, original)
         for a, km, key in korb:
             if a["gruppe"] in MODE_ITEMS:
                 mode_deals.pop(a["id"], None)
@@ -7019,20 +6203,7 @@ def einkauf(db, heute, start, liste, filterwahl):
                     for a, d in order[6:]:
                         karte(a, d, start, None)
     if mode_queries:
-        mode_flyers(db, heute, start, filterwahl, original)
-    terms = list(
-        dict.fromkeys(
-            q
-            for queries in style_searches.values()
-            for q in queries
-            if style_parts(q)[1]
-        )
-    )
-    if terms:
-        st.html('<div class="pr-type">Mode · ' + escape(" · ".join(terms)) + "</div>")
-        st.caption(
-            "Kein konkreter Aktionspreis mit allen gewünschten Merkmalen gefunden. Die Richtpreise gelten für die Artikelgruppe. Farbe, Material, Schnitt und Verfügbarkeit bitte beim Händler prüfen."
-        )
+        mode_flyers(db, heute, start, filterwahl)
     if standard.keys() & MODE_ITEMS:
         chains = set(naechste(start))
         missing = [
@@ -7040,18 +6211,15 @@ def einkauf(db, heute, start, liste, filterwahl):
             for k in standard
             if k in MODE_ITEMS and not chains.intersection(standard[k]["cent"])
         ]
+        for k in missing:
+            del standard[k]
         if missing:
-            st.caption(
-                "Für diese Artikel fehlt ein Richtpreis mit Filialbezug. Die folgenden Spannen gelten überregional für die Artikelgruppe."
+            st.info(
+                "Für einige Modeartikel fehlen Filialen mit Richtpreisen im Umkreis."
             )
-            for item in missing:
-                cents = standard.pop(item)["cent"].values()
-                st.caption(f"{item} · {euro(min(cents))} – {euro(max(cents))}")
     if len(standard) > 3:
         if standard.keys() & MODE_ITEMS:
-            st.caption(
-                "Standardmarke / Richtpreis – kein bestätigter Aktionspreis für den Artikel"
-            )
+            st.caption("Standardmarke / Richtpreis – aktuell kein Sonderangebot")
         if standard.keys() - MODE_ITEMS:
             st.caption("Eigenmarke / Standardpreis – aktuell kein Sonderangebot")
         st.caption(
@@ -7067,10 +6235,8 @@ def einkauf(db, heute, start, liste, filterwahl):
                 entry["menge"],
                 entry["cent"],
                 direct=len(standard) <= 3
-                or (query == "Sneaker" and set(standard) == STREETWEAR)
                 or (query == "Schuhe" and set(standard) == FOOTWEAR),
                 nonfood=True,
-                search_term=style_searches.get(query),
             ):
                 st.info(f"{query} · Keine passende Filiale mit Richtwert im Umkreis.")
             continue
@@ -7079,14 +6245,7 @@ def einkauf(db, heute, start, liste, filterwahl):
             if standard_key(query) == "Coca-Cola"
             else normal(MENGE.sub(" ", query)).title()
         )
-        if not standard_cards(
-            start,
-            title,
-            entry["menge"],
-            entry["cent"],
-            direct=True,
-            search_term=original.get(query, title),
-        ):
+        if not standard_cards(start, title, entry["menge"], entry["cent"], direct=True):
             st.info(
                 f"{title} · Keine Filiale mit hinterlegtem Standardpreis innerhalb von 5 km."
             )
@@ -7146,9 +6305,7 @@ def einkauf(db, heute, start, liste, filterwahl):
                 st.write(f"**{markt}** · {len(werte)} Artikel – {euro(sum(werte))}")
             st.button("Alle Häkchen zurücksetzen", on_click=reset, width="stretch")
         for a, km, key in korb:
-            if a["gruppe"] not in BEAUTY and (
-                not mode_queries or a["gruppe"] not in MODE_ITEMS
-            ):
+            if not mode_queries or a["gruppe"] not in MODE_ITEMS:
                 karte(a, km, start, key, card_savings[key])
         with st.expander(
             "Einkaufszettel kopieren oder teilen", icon=":material/share:"
@@ -7183,25 +6340,6 @@ def einkauf(db, heute, start, liste, filterwahl):
                         st.caption(
                             f"{shop_street(item['markt'], item['strasse'], item['lat'], item['lon'])}, {item['plz']} · {dist:.1f} km Luftlinie"
                         )
-                    if item["gruppe"] in MODE_ITEMS and item["markt"] in FASHION_RULES:
-                        st.html(
-                            fashion_links(
-                                item["markt"],
-                                search_anchor(
-                                    item["markt"],
-                                    item.get("mode_query", item["produkt"]),
-                                ),
-                            )
-                        )
-                    if item["gruppe"] in BEAUTY:
-                        st.html(
-                            beauty_links(
-                                item.get("mode_query", item["produkt"]), item["markt"]
-                            )
-                        )
-                        st.html(
-                            f'<a href="{route(start, item, "walking")}" target="_blank" rel="noopener noreferrer">Fußweg</a>'
-                        )
                     st.html(uber_offer(item))
                     if item["warnung"]:
                         st.warning(item["warnung"])
@@ -7216,10 +6354,10 @@ def einkauf(db, heute, start, liste, filterwahl):
         {a["gruppe"] for a, _ in lokal if a["art"] in (WOCHE, AKTION, "Kurzaktion")},
     )
     if mode_queries:
-        local_fashion(start, original)
+        local_fashion(start)
     for wort in fehlend:
         query = original[wort]
-        if normal(query) and not mode_targets(query):
+        if normal(query):
             suggestions[query, None] = None
     estimated_products(start, suggestions, choices)
 
@@ -7843,7 +6981,7 @@ def legal_footer():
             )
         st.markdown("**Produktsuche bei Händlern**")
         st.write(
-            "Wenn du einen Suchlink anklickst, erhält die jeweilige Seite den Suchbegriff und deine IP-Adresse. Bei „Websuche“ und „Google Shopping“ erhält Google zusätzlich den Händlernamen. Die Suchlinks enthalten keine Standortkoordinaten. Onlinepreise und das Sortiment der Filiale können voneinander abweichen."
+            "Wenn du einen Suchlink anklickst, erhält der Händler oder bei „Websuche“ Google den angezeigten Suchbegriff und deine IP-Adresse. Die Suchlinks enthalten keine Standortkoordinaten. Onlinepreise und das Sortiment der Filiale können voneinander abweichen."
         )
         st.markdown("**Fahrten mit Uber**")
         st.write(
@@ -7932,12 +7070,6 @@ def main(db):
 .pr-tag,.pr-best,.pr-shop,.pr-type{display:inline-flex;align-items:center;padding:5px 10px;font-size:.81rem;font-weight:740;line-height:1.35;border-radius:10px}
 .pr-best{border:1px solid #f6d990;border-radius:30px}
 .pr-tag{background:#f3f4ed;color:#516251}
-.sale-season,.sale-actions{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;margin:4px 0}
-.sale-season span{background:#982d23;color:white;font-size:.81rem;font-weight:750;border-radius:20px;padding:5px 10px}
-.sale-actions>div{flex:1 1 155px;min-width:0}
-.stMain a.sale-link,.stMain a.sale-link:visited{color:#873617;background:#fff0d6;padding:8px 10px;border-radius:12px;font-weight:650;font-size:.9rem;overflow-wrap:anywhere}
-.stMain a.sale-link:hover{background:#ffe0a6}
-.sale-note{background:#fff8e9;border:1px solid #efcc86;border-left:5px solid #c25324;padding:15px;border-radius:16px;margin-bottom:8px}
 .pr-type{background:#e8f7ed;color:var(--pine)}
 .pr-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;justify-content:space-between}
 .pr-card{display:grid;gap:10px;overflow-wrap:anywhere;line-height:1.5}
@@ -8094,3 +7226,4 @@ if __name__ == "__main__":
     with closing(sqlite3.connect(DB, timeout=15)) as db:
         db.row_factory = sqlite3.Row
         main(db)
+
