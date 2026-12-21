@@ -5357,7 +5357,7 @@ def quick_start():
                 on_click=chip_action,
                 args=(i,),
             )
-        st.link_button("🌍 Reise-eSIM (Simbye)*", "https://awin1.com/cread=php?awinmid=107814&awinaffid=3194647")
+        st.link_button("🌍 Reise-eSIM (Simbye)*", "https://awin1.com/cread.php?awinmid=107814&awinaffid=3194647")
     if "saved_list" in s:
         with st.container(horizontal=True):
             st.button(
