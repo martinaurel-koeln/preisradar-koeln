@@ -419,28 +419,8 @@ def branding():
 FASHION_TAGS = ("clothes", "boutique", "fashion", "shoes", "fashion_accessories")
 LOCAL_MODE = "Lokale Boutique / Modegeschäft"
 FASHION_RULES = {
-    "C&A": r"c *(?:(?:und|and) *)?a",
-    "H&M": r"h *(?:(?:und|and) *)?m|hennes (?:und )?mauritz",
-    "Zara": "zara",
-    "Primark": "primark",
-    "Peek & Cloppenburg": r"peek *(?:(?:und|and) *)?cloppenburg|p *c",
-    "Takko Fashion": "takko",
-    "Ernsting's family": r"ernsting *s(?: *family)?",
-    "New Yorker": r"new *yorker",
-    "Esprit": "esprit",
-    "s.Oliver": r"s *oliver",
-    "Mango": "mango",
-    "Uniqlo": "uniqlo",
-    "Bershka": "bershka",
-    "Pull&Bear": r"pull *(?:and *)?bear",
-    "Deichmann": "deichmann",
-    "Görtz": r"goe?rtz",
-    "SNIPES": "snipes",
-    "JD Sports": r"jd *sports?",
-    "TK Maxx": r"tk *maxx",
     "KiK": "kik",
     "Woolworth": "woolworth",
-    "Adler": "adler",
 }
 MARKETS.extend(c for c in FASHION_RULES if c not in MARKETS)
 
@@ -1347,28 +1327,8 @@ for line in NF_DATA.splitlines():
 # Kleidung: je Zeile Modellpreise in Cent vom Einstieg bis zur höheren Preisklasse.
 # Es werden ausschließlich Filialen aus der laufenden Umkreissuche zugeordnet.
 MODE_LABELS = {
-    "C&A": (2, "Clockhouse / Angelo Litrico / Yessica / Rodeo"),
-    "H&M": (2, "H&M Basics / Divided / L.O.G.G."),
-    "Zara": (3, "Zara"),
-    "Primark": (0, "Primark Essentials"),
-    "Peek & Cloppenburg": (4, "Review / Jake*s / McNeal"),
-    "Takko Fashion": (1, "Crash One / Colours of the World / Chapter"),
-    "Ernsting's family": (1, "Yigga / Gina Benotti / VanVaan"),
-    "New Yorker": (1, "FSBN / FB Sister / Smog / Amisu"),
-    "Esprit": (3, "Esprit"),
-    "s.Oliver": (3, "s.Oliver"),
-    "Mango": (3, "Mango"),
-    "Uniqlo": (2, "Uniqlo"),
-    "Bershka": (2, "Bershka"),
-    "Pull&Bear": (2, "Pull&Bear"),
-    "Deichmann": (1, "Graceland / Victory / Venice / 5th Avenue"),
-    "Görtz": (4, "Görtz"),
-    "SNIPES": (4, "SNIPES"),
-    "JD Sports": (4, "JD Sports"),
-    "TK Maxx": (2, "Marken-Restposten / Richtpreis"),
     "KiK": (0, "Ergee / KiK Basics"),
     "Woolworth": (0, "Woolworth Basics"),
-    "Adler": (2, "Adler"),
     "Lidl": (0, "Esmara / Livergy / Crivit"),
     "ALDI": (0, "Crane / Up2Fashion / Blue Motion"),
 }
@@ -1436,10 +1396,8 @@ for line in MODE_DATA.splitlines():
     STANDARD_PREISE[item] = dict(menge=size, cent=cents, marken=brands, vergleich=set())
 
 MODE_GROUPS = {
-    "mode": MODE_ITEMS,
     "kleidung": MODE_ITEMS - FOOTWEAR - ACCESSORIES,
     "bekleidung": MODE_ITEMS - FOOTWEAR - ACCESSORIES,
-    "schuhe": FOOTWEAR,
     "accessoires": ACCESSORIES,
     "boutiquen": MODE_ITEMS,
     "boutique": MODE_ITEMS,
@@ -1500,7 +1458,6 @@ for dept in ("Werkzeug", "Textilien", "Reinigung"):
 
 NF_BROAD["textilien"].update({"Socken", "T-Shirt"})
 NF_BROAD["haushalt"] -= MODE_ITEMS
-NF_BROAD["kleidung schuhe mode"] = MODE_ITEMS
 
 
 def nf_key(text):
@@ -4523,15 +4480,6 @@ def speichern(db, text, markt, art, von, bis, city="Köln"):
 
 
 FEEDS = {
-    "C&A": (None, "c-und-a", "DE-14461"),
-    "H&M": (None, "modehaeuser", "DE-26890693"),
-    "Takko Fashion": (None, "takko-de", "DE-262094549"),
-    "Ernsting's family": (None, "ernstings-family", "DE-25678496"),
-    "Primark": (None, "primark", "DE-134416632"),
-    "Peek & Cloppenburg": (None, "peekcloppenburg-de", "DE-99199289"),
-    "Deichmann": (None, "deichmann-de", "DE-1082"),
-    "TK Maxx": (None, "tk-maxx-de", "DE-131359365"),
-    "Zara": (None, "zara", "DE-575099155"),
     "Alnatura": (None, "alnatura-de", "DE-78"),
     "Globus": (None, "globus-de", "DE-982"),
     "Action": (None, "action", "DE-690854387"),
@@ -5108,19 +5056,6 @@ def schnell(db, heute):
 
 def upload(db, heute):
     with st.expander("Prospekte & Schnelleingabe", icon=":material/receipt_long:"):
-        st.button(
-            "Aktuelle regionale Wochenprospekte abrufen",
-            disabled=not st.session_state.city,
-            type="primary",
-            width="stretch",
-            on_click=manuell_starten,
-        )
-        for meldung in st.session_state.get("status", []):
-            st.write(meldung)
-        st.caption(
-            "Regionale Auswahl von kaufDA oder MeinProspekt. Filialpreise können abweichen. "
-            "Webangebote bis drei Tage werden als Kurzaktion markiert."
-        )
         if st.session_state.city == "Köln":
             st.markdown(
                 "[EDEKA Zickuhr · Originalprospekt](https://www.edeka.de/maerkte/070992/prospekte/)"
@@ -5300,8 +5235,6 @@ CHIPS = [
     ("🥩 Fleischtheke", "Fleischtheke", None),
     ("🧀 Käsetheke", "Käsetheke", None),
     ("🐟 Fischabteilung", "Fischabteilung", None),
-    ("👕 Mode", "Mode", None),
-    ("👟 Schuhe", "Schuhe", None),
 ]
 SHOP_COLORS = {
     "REWE": ("#c32333", "white"),
@@ -7226,4 +7159,3 @@ if __name__ == "__main__":
     with closing(sqlite3.connect(DB, timeout=15)) as db:
         db.row_factory = sqlite3.Row
         main(db)
-
