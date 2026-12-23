@@ -1,0 +1,78 @@
+
+
+name: Update daily offers
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch-offers:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch marktguru offers from Apify
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+        run: |
+          mkdir -p data
+          python3 - <<'EOF'
+          import datetime
+          import json
+          import os
+          import urllib.request
+
+          token = os.environ["APIFY_TOKEN"]
+          host = ".".join(["api", "apify", "com"])
+          url = (
+              f"https://{host}/v2/actors/"
+              "polderdata~marktguru-offers-scraper/"
+              f"run-sync-get-dataset-items?token={token}&timeout=120"
+          )
+
+          payload = {
+              "searchTerms": [
+                  "Kaffee",
+                  "Butter",
+                  "Milch",
+                  "Coca-Cola",
+                  "Tomaten",
+                  "Käse",
+                  "Fleisch",
+                  "Fisch",
+                  "Kölsch",
+                  "Pfefferminztee",
+              ],
+              "country": "de",
+          }
+          req = urllib.request.Request(
+              url,
+              data=json.dumps(payload).encode("utf-8"),
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(req, timeout=150) as resp:
+              items = json.loads(resp.read().decode("utf-8"))
+
+          out = {
+              "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "items": items if isinstance(items, list) else [],
+          }
+          with open("data/offers.json", "w", encoding="utf-8") as f:
+              json.dump(out, f, ensure_ascii=False, indent=2)
+          print(f"Saved {len(out['items'])} offers")
+          EOF
+
+      - name: Commit updated offers
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@https://github.com"
+          git add data/offers.json
+          git diff --cached --quiet || git commit -m "Update daily offers"
+          git push
