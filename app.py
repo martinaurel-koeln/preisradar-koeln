@@ -5573,7 +5573,8 @@ def fetch_live_offers(query: str, zip_code: str = "50931"):
         return []
     # The actor input mapping can be adjusted without changing the app.
     try:
-        mapping = json.loads(live_setting("APIFY_INPUT_JSON", '{"query":"$query","zipCode":"$zip_code"}'))
+        custom_input = live_setting("APIFY_INPUT_JSON")
+        mapping = json.loads(custom_input) if custom_input else None
         def substitute(value):
             if isinstance(value, str):
                 return value.replace("$query", query).replace("$zip_code", zip_code)
@@ -5584,12 +5585,23 @@ def fetch_live_offers(query: str, zip_code: str = "50931"):
             return value
         response = requests.post(
             "https://api.apify.com/v2/acts/polderdata~marktguru-offers-scraper/run-sync-get-dataset-items",
-            headers={"Authorization": f"Bearer {token}"},
-            json=substitute(mapping), params={"timeout": 8}, timeout=8,
+            json=substitute(mapping) if custom_input else {"searchTerms": [query], "country": "de", "onlyCurrent": True, "maxItems": 30},
+            params={"token": token, "timeout": 45}, timeout=55,
         )
         response.raise_for_status()
         return normalize_live_offers(response.json(), query, zip_code, datetime.now(BERLIN).date())
-    except (requests.RequestException, ValueError, TypeError, AttributeError):
+    except requests.exceptions.Timeout:
+        st.warning("Apify: Zeitlimit beim Abruf der Prospektangebote überschritten.")
+        return []
+    except requests.exceptions.HTTPError as exc:
+        status = exc.response.status_code if exc.response is not None else "unbekannt"
+        st.warning(f"Apify: HTTP-Fehler {status} beim Abruf der Prospektangebote.")
+        return []
+    except requests.RequestException:
+        st.warning("Apify: Netzwerkfehler beim Abruf der Prospektangebote.")
+        return []
+    except (ValueError, TypeError, AttributeError):
+        st.warning("Apify: Ungültige JSON-Daten oder nicht auswertbare Angebotsdaten.")
         return []
 
 
