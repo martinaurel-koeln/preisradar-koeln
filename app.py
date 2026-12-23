@@ -5530,11 +5530,9 @@ def normalize_live_offers(payload, query, zip_code, today):
         title = pick("title", "name", "productName", "offerTitle")
         if not isinstance(title, str) or not title.strip() or not isinstance(merchant, str) or not merchant.strip():
             continue
-        if query and not all(has(norm(title), term) for term in norm(query).split()):
-            continue
         start = live_date(pick("validFrom", "valid_from", "startDate", "start_date"))
         end = live_date(pick("validTo", "validUntil", "validThrough", "valid_to", "valid_until", "endDate", "end_date", "priceValidUntil"))
-        if not start or not end or not start <= today <= end:
+        if (start and start > today) or (end and end < today):
             continue
         # Never accept an explicitly different postal code or currency.
         postal = pick("zipCode", "postalCode", "zip_code", "postcode")
@@ -5543,23 +5541,25 @@ def normalize_live_offers(payload, query, zip_code, today):
         currency = pick("currency", "priceCurrency")
         if currency is not None and str(currency).upper() != "EUR":
             continue
-        price = live_cents(pick("offerPrice", "price", "discountedPrice"))
+        price = live_cents(pick("price", "offerPrice", "discountedPrice"))
         if price is None:
             continue
-        unit = pick("unitPrice", "basePrice", "unit_price", "basicPrice")
+        unit = pick("unitPriceText") or pick("unitPrice", "basePrice", "unit_price", "basicPrice")
         if isinstance(unit, dict):
             amount = unit.get("amount", unit.get("value", unit.get("price")))
             measure = unit.get("unit", unit.get("referenceUnit"))
             unit = f"{amount} €/{measure}" if amount is not None and measure else ""
-        elif isinstance(unit, (int, float)):
+        elif not row.get("unitPriceText") and isinstance(unit, (int, float, str)):
             measure = pick("unitPriceUnit", "basePriceUnit", "referenceUnit")
             unit = f"{unit} €/{measure}" if measure else ""
-        source = pick("url", "offerUrl", "sourceUrl")
+        source = pick("sourceUrl", "url", "offerUrl")
         source = source if isinstance(source, str) and urlsplit(source).scheme == "https" else ""
         item = dict(markt=merchant.strip(), produkt=title.strip(), preis_cent=price,
-                    grundpreis=str(unit or ""), gueltig_von=start.isoformat(),
-                    gueltig_bis=end.isoformat(), quelle=source)
-        identity = (item["markt"], item["produkt"], price, end)
+                    grundpreis=str(unit or ""), gueltig_von=start.isoformat() if start else "",
+                    gueltig_bis=end.isoformat() if end else "", quelle=source,
+                    brand=str(pick("brand") or ""), description=str(pick("description") or ""),
+                    regularPrice=pick("regularPrice"), offerId=pick("offerId"), live_index=len(result))
+        identity = len(result)
         result[identity] = item
     return sorted(result.values(), key=lambda a: (a["preis_cent"], a["markt"], a["produkt"]))
 
@@ -5577,15 +5577,15 @@ def fetch_live_offers(query: str, zip_code: str = "50931"):
         mapping = json.loads(custom_input) if custom_input else None
         def substitute(value):
             if isinstance(value, str):
-                return value.replace("$query", query).replace("$zip_code", zip_code)
+                return re.sub(r"\{query\}|\$query|\{zip_code\}|\$zip_code", lambda m: query if "query" in m.group() else zip_code, value)
             if isinstance(value, dict):
-                return {k: substitute(v) for k, v in value.items()}
+                return {substitute(k): substitute(v) for k, v in value.items()}
             if isinstance(value, list):
                 return [substitute(v) for v in value]
             return value
         response = requests.post(
             "https://api.apify.com/v2/acts/polderdata~marktguru-offers-scraper/run-sync-get-dataset-items",
-            json=substitute(mapping) if custom_input else {"searchTerms": [query], "country": "de", "onlyCurrent": True, "maxItems": 30},
+            json=substitute(mapping) if custom_input else {"searchTerms": [query], "country": "de", "maxItems": 30},
             params={"token": token, "timeout": 45}, timeout=55,
         )
         response.raise_for_status()
@@ -5619,8 +5619,8 @@ def live_zip():
 
 
 def live_card(a, key=None):
-    start = date.fromisoformat(a["gueltig_von"])
-    end = date.fromisoformat(a["gueltig_bis"])
+    start = date.fromisoformat(a["gueltig_von"]).strftime("%d.%m.%Y") if a["gueltig_von"] else "nicht angegeben"
+    end = date.fromisoformat(a["gueltig_bis"]).strftime("%d.%m.%Y") if a["gueltig_bis"] else "nicht angegeben"
     fertig = bool(key and st.session_state.get(key, False))
     ident = hashlib.sha256(str((a, key)).encode()).hexdigest()[:20]
     with st.container(border=False, key="panel_live_" + ident):
@@ -5628,7 +5628,7 @@ def live_card(a, key=None):
         st.html(f'''<section class="pr-card {"fertig" if fertig else "offen"}">
           <div class="pr-row"><span class="pr-type">Aktuelles Prospektangebot</span>{shop_badge(a["markt"])}</div>
           <div class="pr-row"><div class="pr-product"><b>{escape(a["produkt"])}</b></div><strong>{euro(a["preis_cent"])}</strong></div>
-          <small>Gültig {start:%d.%m.%Y} – {end:%d.%m.%Y}{source}</small>
+          <small>Gültig {start} – {end}{source}</small>
           <small>{escape(a["grundpreis"]) if a["grundpreis"] else "Grundpreis nicht angegeben"}</small>
         </section>''')
         if key:
@@ -5649,13 +5649,13 @@ def einkauf(db, heute, start, liste, filterwahl):
     selected, missing = [], []
     for query in queries:
         offers = fetch_live_offers(query, postal)
-        offers = [a for a in offers if a["gueltig_von"] <= heute.isoformat() <= a["gueltig_bis"]]
+        offers = [a for a in offers if (not a["gueltig_von"] or a["gueltig_von"] <= heute.isoformat()) and (not a["gueltig_bis"] or heute.isoformat() <= a["gueltig_bis"])]
         if not offers:
             st.info(f"{query} · {NO_LIVE_OFFER}" if query else NO_LIVE_OFFER)
             missing.append(query)
             continue
         if top:
-            for a in offers[:10]:
+            for a in offers:
                 live_card(a)
             continue
         a = offers[0]
@@ -5663,10 +5663,10 @@ def einkauf(db, heute, start, liste, filterwahl):
         live_card(a, key)
         selected.append((a, key))
         if len(offers) > 1:
-            with st.expander("Weitere Treffer und Grundpreise"):
+            with st.expander("Weitere Treffer und Grundpreise", expanded=True):
                 st.caption("Alternativen – nicht in der Einkaufssumme enthalten.")
                 for other in offers[1:]:
-                    st.write(f"**{other['markt']}** · {other['produkt']} · {euro(other['preis_cent'])} · {other['grundpreis'] or 'Grundpreis nicht angegeben'} · bis {date.fromisoformat(other['gueltig_bis']):%d.%m.%Y}")
+                    live_card(other)
     if not top:
         total = sum(a["preis_cent"] for a, _ in selected)
         rest = sum(a["preis_cent"] for a, key in selected if not st.session_state.get(key, False))
